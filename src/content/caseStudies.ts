@@ -12,7 +12,7 @@
  * immigration details) is used anywhere.
  *
  * Architecture diagrams are conceptual interpretations of these documents, not production blueprints.
- * Metrics are stored with `confirmed: false` and are not rendered until the user confirms them for public use.
+ * By the user's instruction, no percentages or performance metrics are published anywhere on the site.
  */
 
 export type CaseSlug = "hca" | "fiserv" | "la-county" | "ups" | "apollo";
@@ -33,7 +33,6 @@ export type ArchNode = {
   row: number;
 };
 export type ArchEdge = { from: string; to: string; label?: string };
-export type Metric = { value: string; label: string; source: string; confirmed: boolean };
 
 export type CaseStudy = {
   slug: CaseSlug;
@@ -63,7 +62,7 @@ export type CaseStudy = {
   };
   contributions: { area: string; impl: string }[];
   challenges: { title: string; detail: string }[];
-  impact: { text: string[]; metrics: Metric[] };
+  impact: { text: string[] };
   stack: { group: string; items: string[] }[];
   demo: { id: DemoId; title: string; intro: string };
 };
@@ -151,7 +150,6 @@ export const caseStudies: CaseStudy[] = [
       text: [
         "The platform supports intelligent healthcare knowledge discovery, automated document analysis, contextual AI assistance and maintainable enterprise AI workflows, on infrastructure that runs the same way across GCP and AWS.",
       ],
-      metrics: [],
     },
     stack: [
       { group: "Generative AI", items: ["LangChain", "LangGraph", "Vertex AI", "Amazon Bedrock", "RAG", "Hugging Face", "ChromaDB"] },
@@ -248,8 +246,6 @@ export const caseStudies: CaseStudy[] = [
       text: [
         "Dependable risk scoring that supports timely transaction decisions and prioritised investigations, alongside document intelligence that shortens the path from a flag to an informed decision.",
       ],
-      metrics: [
-      ],
     },
     stack: [
       { group: "AI & ML", items: ["Python", "XGBoost", "LightGBM", "Scikit-learn", "PyTorch", "TensorFlow", "SHAP"] },
@@ -344,7 +340,6 @@ export const caseStudies: CaseStudy[] = [
         "Reusable data services, standardised operational datasets, dependable reporting workflows and maintainable integrations across public-sector applications.",
         "Automated deployment controls, data validation, monitoring and documented recovery procedures kept the services operating predictably.",
       ],
-      metrics: [],
     },
     stack: [
       { group: "Data engineering", items: ["Python", "SQL", "PySpark", "Apache Spark", "Azure Databricks"] },
@@ -440,7 +435,6 @@ export const caseStudies: CaseStudy[] = [
         "Proactive capacity planning, regional demand analysis and operational scenario evaluation through accessible, reproducible forecasting services.",
         "Planners could review expected workloads, spot unusual demand patterns and bring predictive insight into recurring planning cycles.",
       ],
-      metrics: [],
     },
     stack: [
       { group: "Data science", items: ["Python", "Pandas", "NumPy", "Scikit-learn", "Regression", "Time-series forecasting"] },
@@ -534,7 +528,6 @@ export const caseStudies: CaseStudy[] = [
         "Consistent operational reporting, more accessible hospital performance information and less dependence on manual data preparation.",
         "Reusable analytical datasets and standardised metrics for recurring hospital operational reviews.",
       ],
-      metrics: [],
     },
     stack: [
       { group: "Programming", items: ["Python", "SQL", "Pandas"] },
@@ -553,6 +546,3 @@ export const caseStudies: CaseStudy[] = [
 
 export const caseBySlug = (slug: string) => caseStudies.find((c) => c.slug === slug);
 export const caseByRole = (roleId: string) => caseStudies.find((c) => c.roleId === roleId);
-
-/** Metrics are shown only once the user has confirmed them for public use. */
-export const publicMetrics = (c: CaseStudy) => c.impact.metrics.filter((m) => m.confirmed);

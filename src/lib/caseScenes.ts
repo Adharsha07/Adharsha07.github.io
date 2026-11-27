@@ -578,13 +578,7 @@ function analytics(): Scene {
         ctx.arc(cx, cy, R, -Math.PI / 2, -Math.PI / 2 + TAU * v);
         ctx.stroke();
         ctx.lineCap = "butt";
-        ctx.fillStyle = rgba(c.paper, 0.85);
-        ctx.font = `600 ${Math.round(R * 0.5)}px ui-sans-serif, system-ui`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(`${Math.round(v * 100)}%`, cx, cy);
-        ctx.textAlign = "start";
-        ctx.textBaseline = "alphabetic";
+        glow(ctx, cx, cy, R * 0.55, c.a, 0.35); // no figure in the ring: the site publishes no percentages
       }
     });
   };

@@ -76,7 +76,8 @@ test.describe("portfolio", () => {
     await expect(hook).toHaveAttribute("aria-expanded", "false");
   });
 
-  test("experience case studies: five pages, architecture, demo, navigation, no unconfirmed metrics", async ({ page }) => {
+  test("experience case studies: five pages, architecture, demo, navigation, no metrics", async ({ page }) => {
+    test.slow(); // walks all five pages
     const slugs = ["hca", "fiserv", "la-county", "ups", "apollo"];
     for (const [k, slug] of slugs.entries()) {
       await page.goto(`/experience/${slug}/`);
@@ -93,9 +94,13 @@ test.describe("portfolio", () => {
       // Previous / next links follow the case order.
       if (k > 0) await expect(page.locator(`a.case-next[href$="/experience/${slugs[k - 1]}/"]`)).toHaveCount(1);
       if (k < slugs.length - 1) await expect(page.locator(`a.case-next[href$="/experience/${slugs[k + 1]}/"]`)).toHaveCount(1);
-      // Résumé percentages stay off the site until confirmed.
-      const text = await page.locator("main").innerText();
-      expect(text).not.toMatch(/\d\s?%/);
+      // No percentages or performance metrics are published (synthetic demo readouts aside).
+      const text = await page.evaluate(() => {
+        const main = document.querySelector("main")!.cloneNode(true) as HTMLElement;
+        main.querySelectorAll(".demo").forEach((d) => d.remove());
+        return main.innerText;
+      });
+      expect(text, slug).not.toMatch(/\d\s?%/);
     }
   });
 
@@ -108,6 +113,7 @@ test.describe("portfolio", () => {
   });
 
   test("case study accessibility: no serious or critical axe violations (dark and light)", async ({ page }) => {
+    test.slow(); // four full-page axe scans
     await page.emulateMedia({ reducedMotion: "reduce" });
     for (const slug of ["hca", "ups"]) {
       await page.goto(`/experience/${slug}/`);
@@ -145,7 +151,8 @@ test.describe("portfolio", () => {
     await tab.click();
     await expect(tab).toHaveAttribute("aria-selected", "true");
     await expect(page.locator("#role-panel")).toContainText("AI/ML Developer");
-    // The résumé's percentage results are held back until confirmed for public use.
+    // No percentages or performance metrics are published.
+    expect(await page.locator("#role-panel").innerText()).not.toMatch(/\d\s?%/);
     await expect(page.locator("#role-panel").getByRole("link", { name: /Read the Fiserv case study/ })).toBeVisible();
   });
 

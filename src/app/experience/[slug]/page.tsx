@@ -9,7 +9,7 @@ import CaseArchitecture from "@/components/case/CaseArchitecture";
 import CaseDemo from "@/components/case/CaseDemo";
 import CaseScene from "@/components/case/CaseScene";
 import DemoShell from "@/components/case/demos/DemoShell";
-import { caseBySlug, caseStudies, publicMetrics } from "@/content/caseStudies";
+import { caseBySlug, caseStudies } from "@/content/caseStudies";
 import { profile } from "@/content/profile";
 
 export const dynamicParams = false;
@@ -56,7 +56,6 @@ export default async function CaseStudyPage({ params }: PageProps<"/experience/[
   const i = caseStudies.indexOf(c);
   const prev = caseStudies[i - 1];
   const next = caseStudies[i + 1];
-  const metrics = publicMetrics(c);
   const style = { "--case-a": c.palette.a, "--case-b": c.palette.b } as React.CSSProperties;
 
   return (
@@ -166,26 +165,14 @@ export default async function CaseStudyPage({ params }: PageProps<"/experience/[
           </ul>
         </Section>
 
-        {/* 9 · Business impact (résumé metrics stay hidden until confirmed for public use) */}
+        {/* 9 · Business impact: described qualitatively; no percentages or metrics are published */}
         <Section n="06" label="Business impact">
-          <div className="grid gap-6 md:grid-cols-12">
-            <div className="md:col-span-8">
-              {c.impact.text.map((p, k) => (
-                <p key={k} className={k === 0 ? "t-lead" : "mt-5 text-paper-dim"}>
-                  {p}
-                </p>
-              ))}
-            </div>
-            {metrics.length > 0 && (
-              <ul className="grid gap-4 md:col-span-4">
-                {metrics.map((m) => (
-                  <li key={m.label} className="case-metric glass">
-                    <span className="case-metric-value">{m.value}</span>
-                    <span className="text-paper-dim">{m.label}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
+          <div className="max-w-[72ch]">
+            {c.impact.text.map((p, k) => (
+              <p key={k} className={k === 0 ? "t-lead" : "mt-5 text-paper-dim"}>
+                {p}
+              </p>
+            ))}
           </div>
         </Section>
 

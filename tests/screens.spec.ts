@@ -6,6 +6,7 @@ import { test } from "@playwright/test";
 const SECTIONS = ["input", "thesis", "embedding", "attention", "agents", "inference", "output"];
 
 test("capture section screenshots @screens", async ({ page }, info) => {
+  test.slow(); // one screenshot per section
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await page.waitForLoadState("networkidle");

@@ -1937,17 +1937,6 @@ html.sphere-dragging * {
   padding: 24px;
   border-radius: 18px;
 }
-.case-metric {
-  position: relative;
-  display: grid;
-  gap: 6px;
-  padding: 22px;
-  border-radius: 18px;
-}
-.case-metric-value {
-  font: 400 52px/1 var(--font-display);
-  color: var(--case-text);
-}
 .case-stack {
   display: grid;
   gap: 28px;
