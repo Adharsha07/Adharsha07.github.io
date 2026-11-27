@@ -69,6 +69,7 @@ export const roles: Role[] = [
     endY: 2025,
     domain: "Financial services",
     highlights: [
+      // The résumé's percentage results are held back until the user confirms them for public use (caseStudies.ts).
       "Architected an enterprise RAG platform with Python, LangChain and Amazon Bedrock for large-scale document intelligence.",
       "Implemented multi-agent systems orchestrating specialised LLM agents for classification, contextual reasoning and workflow automation.",
       "Built SageMaker anomaly-detection pipelines with real-time inference for fraud detection on enterprise transaction data.",

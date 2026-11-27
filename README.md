@@ -6,11 +6,13 @@
 |---|---|---|
 | L0 · input | Hero | Name, a one-line thesis and the current role, beside an interactive neural intelligence core (layered neurons, cascading impulses, a liquid-glass shell) that responds to the pointer and bursts apart as you scroll on |
 | — | Thesis | A pinned statement whose words light up as you scroll, over a data stream that strengthens with it |
-| L1 · embedding | Experience | Five roles on a real time axis that draws itself in, with a sphere marking now; select one to read its highlights |
+| L1 · embedding | Experience | Five roles on a real time axis that draws itself in, with a sphere marking now; select one to read its highlights and open its case study |
 | L2 · attention | Expertise | Skill streams: every role-to-skill fact from the resume flows through a sphere core to the skill; trace a role or skill, filter by domain, or switch to Timeline or Table |
 | L3 · agents | Systems | A retrieval-pathways diagram of its evidence step, then the fraud platform's LangGraph workflow, runnable in the browser with failure injection and human approval, plus a system architecture map with four traceable flows |
 | L4 · inference | Projects | Six projects (healthcare first, then fraud analytics) as liquid-glass hook cards with a main skill. Opening one bursts it into a quick overview with a real dashboard screenshot, evidence and links; full details are one click further |
 | L5 · output | Contact | Email, LinkedIn, GitHub, résumé PDF |
+
+**Case studies** (`/experience/<slug>/`): one page per role with an industry graphic, an interactive React Flow architecture (conceptual), engineering contributions, challenges, impact, stack and a synthetic-data demo (agentic RAG, fraud scoring, data pipeline and API, demand forecasting, hospital operations dashboard).
 
 All content comes from one source résumé and from each project's own documentation (see `src/content/`). Nothing on the page goes beyond those sources.
 

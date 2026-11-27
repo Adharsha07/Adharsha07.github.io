@@ -78,7 +78,15 @@ const NAV = [
   { id: "output", label: "Contact" },
 ];
 
-export function Nav({ name }: { name: string }) {
+const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+
+/**
+ * Site navigation. On the home page links scroll to its sections; on a sub-page (`context` set, e.g. a case study)
+ * they go back to those sections on the home page, and the indicator names the page instead of the current layer.
+ */
+export function Nav({ name, context }: { name: string; context?: string }) {
+  const home = !context;
+  const href = (id: string) => (home ? `#${id}` : `${BASE}/#${id}`);
   const [current, setCurrent] = useState(0);
   const [open, setOpen] = useState(false);
   const menuBtn = useRef<HTMLButtonElement>(null);
@@ -97,6 +105,7 @@ export function Nav({ name }: { name: string }) {
     };
   }, [open]);
   useEffect(() => {
+    if (!home) return;
     const secs = Array.from(document.querySelectorAll<HTMLElement>("[data-layer]"));
     const io = new IntersectionObserver(
       (entries) => {
@@ -108,15 +117,19 @@ export function Nav({ name }: { name: string }) {
     );
     secs.forEach((s) => io.observe(s));
     return () => io.disconnect();
-  }, []);
+  }, [home]);
   return (
     <header data-glass="refract" className="glass glass--bar no-print fixed inset-x-0 top-0 z-40 !border-x-0 !border-t-0 border-b">
       <nav className="wrap flex h-14 items-center justify-between gap-4" aria-label="Primary">
-        <a href="#input" className="t-data flex min-h-11 items-center gap-3 text-paper no-underline">
+        <a href={home ? "#input" : `${BASE}/`} className="t-data flex min-h-11 items-center gap-3 text-paper no-underline">
           <span className="whitespace-nowrap font-medium">{name}</span>
-          <span className="hidden whitespace-nowrap text-paper-dim sm:inline" aria-live="polite">
-            <span className="text-signal">L{current}</span> · {LAYERS[current]}
-          </span>
+          {home ? (
+            <span className="hidden whitespace-nowrap text-paper-dim sm:inline" aria-live="polite">
+              <span className="text-signal">L{current}</span> · {LAYERS[current]}
+            </span>
+          ) : (
+            <span className="hidden whitespace-nowrap text-paper-dim sm:inline">{context}</span>
+          )}
         </a>
         <div className="flex items-center gap-1">
           <ul className="hidden items-center gap-1 lg:flex">
@@ -126,8 +139,8 @@ export function Nav({ name }: { name: string }) {
               return (
                 <li key={n.id}>
                   <a
-                    href={`#${n.id}`}
-                    aria-current={active ? "location" : undefined}
+                    href={href(n.id)}
+                    aria-current={home && active ? "location" : undefined}
                     className={`t-label inline-flex min-h-11 items-center px-3 no-underline transition-colors hover:text-paper ${active ? "text-paper" : ""}`}
                   >
                     {n.label}
@@ -164,8 +177,9 @@ export function Nav({ name }: { name: string }) {
               <li key={n.id} className="border-b border-rule">
                 <a
                   ref={i === 0 ? firstLink : undefined}
-                  href={`#${n.id}`}
+                  href={href(n.id)}
                   onClick={(e) => {
+                    if (!home) return; // a normal navigation back to the home page
                     e.preventDefault();
                     setOpen(false);
                     // Wait for the menu to unmount and the page to unlock before scrolling.

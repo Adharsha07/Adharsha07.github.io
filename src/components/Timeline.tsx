@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { caseByRole } from "@/content/caseStudies";
 import type { Role } from "@/content/profile";
 import { ArrowRight } from "./Icons";
 import SphereBadge from "./SphereBadge";
@@ -135,6 +137,11 @@ export default function Timeline({ roles }: { roles: Role[] }) {
                 </li>
               ))}
             </ul>
+            {caseByRole(role.id) && (
+              <Link href={`/experience/${caseByRole(role.id)!.slug}/`} className="btn mt-8">
+                Read the {role.org} case study <ArrowRight />
+              </Link>
+            )}
           </div>
         </div>
       </div>

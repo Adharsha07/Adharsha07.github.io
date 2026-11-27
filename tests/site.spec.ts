@@ -76,6 +76,62 @@ test.describe("portfolio", () => {
     await expect(hook).toHaveAttribute("aria-expanded", "false");
   });
 
+  test("experience case studies: five pages, architecture, demo, navigation, no unconfirmed metrics", async ({ page }) => {
+    const slugs = ["hca", "fiserv", "la-county", "ups", "apollo"];
+    for (const [k, slug] of slugs.entries()) {
+      await page.goto(`/experience/${slug}/`);
+      await expect(page.locator("h1")).toBeVisible();
+      await expect(page.getByText("Illustrative portfolio simulation · synthetic data")).toBeVisible();
+      // Selecting a component explains it (retry the click until React has hydrated).
+      const items = page.locator(".cs-step button");
+      const target = items.nth(2);
+      const name = (await target.locator(".cs-step-label").textContent())!.trim();
+      await expect(async () => {
+        await target.click();
+        await expect(page.locator(".cs-detail h3")).toHaveText(name, { timeout: 1500 });
+      }).toPass({ timeout: 20_000 });
+      // Previous / next links follow the case order.
+      if (k > 0) await expect(page.locator(`a.case-next[href$="/experience/${slugs[k - 1]}/"]`)).toHaveCount(1);
+      if (k < slugs.length - 1) await expect(page.locator(`a.case-next[href$="/experience/${slugs[k + 1]}/"]`)).toHaveCount(1);
+      // Résumé percentages stay off the site until confirmed.
+      const text = await page.locator("main").innerText();
+      expect(text).not.toMatch(/\d\s?%/);
+    }
+  });
+
+  test("timeline links to the role's case study", async ({ page }) => {
+    await page.goto("/");
+    const link = page.getByRole("link", { name: /Read the HCA Healthcare case study/ });
+    await expect(link).toHaveAttribute("href", /\/experience\/hca\/$/);
+    await page.goto("/");
+    expect(await page.locator("main").innerText()).not.toMatch(/\d\s?%/);
+  });
+
+  test("case study accessibility: no serious or critical axe violations (dark and light)", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    for (const slug of ["hca", "ups"]) {
+      await page.goto(`/experience/${slug}/`);
+      await page.waitForTimeout(1200);
+      for (const theme of ["dark", "light"]) {
+        await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+        const results = await new AxeBuilder({ page }).exclude(".react-flow__attribution").analyze();
+        const bad = results.violations
+          .filter((v) => v.impact === "serious" || v.impact === "critical")
+          .map((v) => `${slug} ${theme}: ${v.id} → ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(" | ")}`);
+        expect(bad).toEqual([]);
+      }
+    }
+  });
+
+  test("case studies: no horizontal overflow", async ({ page }) => {
+    for (const slug of ["hca", "fiserv", "la-county", "ups", "apollo"]) {
+      await page.goto(`/experience/${slug}/`);
+      await page.waitForTimeout(600);
+      const { sw, cw } = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
+      expect(sw, slug).toBeLessThanOrEqual(cw);
+    }
+  });
+
   test("no horizontal overflow", async ({ page }) => {
     await page.goto("/");
     await page.waitForTimeout(800);
@@ -89,6 +145,8 @@ test.describe("portfolio", () => {
     await tab.click();
     await expect(tab).toHaveAttribute("aria-selected", "true");
     await expect(page.locator("#role-panel")).toContainText("AI/ML Developer");
+    // The résumé's percentage results are held back until confirmed for public use.
+    await expect(page.locator("#role-panel").getByRole("link", { name: /Read the Fiserv case study/ })).toBeVisible();
   });
 
   test("agent run: fallbacks, human approval, completion", async ({ page }) => {
