@@ -29,13 +29,15 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx tsc --noEmit
       - run: npm run lint
       # Tests run against a root-path build so URLs match the local test server.
       - name: Build for tests
         run: npm run build
         env:
           NEXT_PUBLIC_BASE_PATH: ""
+      # After the build: Next generates route types (LayoutProps etc.) into .next/types during it.
+      - name: Type-check
+        run: npx tsc --noEmit
       - name: Playwright (uses the Google Chrome preinstalled on ubuntu-latest)
         run: npm test
       - name: Build for GitHub Pages
