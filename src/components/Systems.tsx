@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 // Reserves the loaded diagram's height (measured per breakpoint) so nothing below shifts when React Flow mounts.
 const Placeholder = () => <div className="sys-placeholder mt-6 border border-rule" aria-hidden />;
 const AgentRun = dynamic(() => import("./AgentGraph").then((m) => m.AgentRun), { ssr: false, loading: Placeholder });
-const Architecture = dynamic(() => import("./AgentGraph").then((m) => m.Architecture), { ssr: false, loading: Placeholder });
+const Architecture = dynamic(() => import("./ArchitectureMap"), { ssr: false, loading: Placeholder });
 
 const TABS = [
   { id: "run", label: "Agent workflow" },

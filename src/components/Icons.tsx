@@ -18,6 +18,12 @@ export const ArrowRight = ({ className }: P) => (
   </svg>
 );
 
+export const ArrowLeft = ({ className }: P) => (
+  <svg {...base} className={className}>
+    <path d="M13.5 8h-10M7 4.5 3.5 8 7 11.5" />
+  </svg>
+);
+
 export const ArrowUpRight = ({ className }: P) => (
   <svg {...base} className={className}>
     <path d="M5 11 11 5M6 4.5h5.5V10" />

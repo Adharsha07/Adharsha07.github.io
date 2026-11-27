@@ -129,7 +129,7 @@ export const roles: Role[] = [
   },
 ];
 
-/** Skills × roles. A 1 means the résumé names the skill in that role. Column order = matrixRoles. */
+/** Skills × roles. A 1 means the resume names the skill in that role. Column order = matrixRoles. */
 export const matrixRoles = ["apollo", "ups", "lacounty", "fiserv", "hca"] as const;
 export const matrixRoleLabels: Record<(typeof matrixRoles)[number], string> = {
   apollo: "Apollo",
@@ -191,13 +191,74 @@ export type Project = {
   limits: string;
   stack: string[];
   repo?: string;
+  /** Public live demo. */
+  demo?: string;
+  /** The repository exists but is private: say so instead of linking. */
+  private?: boolean;
+  /** One line that sells the project before it is opened. */
+  hook: string;
+  /** The skill the project shows off most. */
+  mainSkill: string;
+  /** A real screenshot of the running app (file in public/projects), when it has a dashboard. */
+  shot?: { file: string; alt: string };
   source: string; // where the facts came from (not rendered)
 };
 
 export const projects: Project[] = [
   {
+    id: "healthintel",
+    name: "HealthIntel AI",
+    hook: "Hospital capacity, a seven-day outlook and an approval step, all on synthetic data.",
+    mainSkill: "Agentic workflows with LangGraph",
+    shot: { file: "healthintel.webp", alt: "HealthIntel AI command center: facilities, occupied beds, staffed capacity, a seven-day demand chart and a capacity-pressure gauge, on synthetic data" },
+    kicker: "Hospital operations · human approval",
+    status: "Active MVP · public repo",
+    summary:
+      "A local-first decision-support demo for hospital operations: review capacity across synthetic hospitals, explore a seven-day outlook, ask an operations question, and send an advisory action to a person for approval. It is not a clinical tool.",
+    how: [
+      "A LangGraph supervisor runs capacity analysis over synthetic data, local policy retrieval with citation checks, an optional Ollama response step, and an advisory report with its workflow trace.",
+      "Deterministic when no model is configured. The model may summarize evidence; it cannot invent data, skip approval or make clinical recommendations.",
+      "Approvals and decisions go into a SQLite audit history. An offline importer normalizes public NHS England bed and workforce aggregates.",
+      "React and TypeScript frontend, FastAPI backend, Docker Compose.",
+    ],
+    evidence: [
+      "28 backend tests across the API, retrieval, the LangGraph workflow and the NHS data import",
+      "CI on main passing: backend suite and frontend production build",
+    ],
+    limits:
+      "Synthetic hospital data. Approvals accept an unverified reviewer name (no authentication), so it is a local demo, not a production approval system. An evaluation plan is written; no results are claimed until measured.",
+    stack: ["Python", "FastAPI", "LangGraph", "React", "TypeScript", "Ollama", "SQLite", "Docker Compose", "GitHub Actions"],
+    repo: "https://github.com/Adharsha07/healthintel-ai-agentic-operations",
+    source: "github.com/Adharsha07/healthintel-ai-agentic-operations README, tests and CI runs (read with gh)",
+  },
+  {
+    id: "northstar",
+    name: "Northstar CareOps Intelligence",
+    hook: "Care-operations dashboards where every number comes from a deterministic workflow.",
+    mainSkill: "Bounded AI workflows for healthcare operations",
+    shot: { file: "northstar.webp", alt: "Northstar CareOps overview dashboard: bed occupancy, ED median wait, OR utilization, staffing coverage, a capacity outlook chart and operational signals, on synthetic data" },
+    kicker: "Bounded workflow · public benchmarks",
+    status: "Prototype · private repo",
+    summary:
+      "A care-operations prototype with Operating Teams and Status Team dashboards, backed by a bounded workflow that states its evidence and assumptions before anything reaches human review.",
+    how: [
+      "Scope check, plan, retrieve, deterministic analysis and forecast, evidence and assumptions, compliance check, then human review.",
+      "Public CMS mode benchmarks 6,109 normalized records from the 2024 Hospital Provider Cost Report; synthetic mode drives the dashboards.",
+      "Deterministic workflows compute every factual value. The optional local Ollama brief stays a draft.",
+    ],
+    evidence: [
+      "21 Node tests and a Playwright browser-flow check (saved work, Markdown export, public CMS comparison) in the repo; not re-run for this site",
+    ],
+    limits: "No authentication, live integrations, server-side audit store or hosted deployment. No patient records.",
+    stack: ["React", "TypeScript", "Vite", "Ollama", "Playwright", "CMS public data"],
+    private: true,
+    source: "Private repo Adharsha07/northstar-careops-intelligence README (read with gh); tests not run locally",
+  },
+  {
     id: "fraud",
     name: "Fraud intelligence platform",
+    hook: "An investigation agent that stops for a human decision before anything is recorded.",
+    mainSkill: "Agentic investigation with explainable ML",
     kicker: "Agentic investigation · human approval",
     status: "In progress · not yet public",
     summary:
@@ -217,30 +278,60 @@ export const projects: Project[] = [
     source: "~/Documents/fraud-intelligence-platform/docs/ARCHITECTURE.md, docs/TASKS.md, git log",
   },
   {
+    id: "sentinel",
+    name: "Sentinel Fraud Intelligence",
+    hook: "Every fraud risk score shows the reasons that produced it.",
+    mainSkill: "Explainable risk scoring",
+    shot: { file: "sentinel.webp", alt: "Sentinel fraud review workbench: a heuristic review queue, high-risk count, 2,165 sample transactions and a transaction table ranked by explainable risk score" },
+    kicker: "Explainable triage · cited drafts",
+    status: "Live demo · public repo",
+    summary:
+      "A browser workbench for fraud triage. Every risk score lists the reasons that produced it, and the draft cites the policy excerpts it relied on.",
+    how: [
+      "The score adds weighted points for amount against the prior median, one-hour velocity, shared devices, cross-border activity and prior disputes, and shows each contributing reason.",
+      "Policy excerpts are matched by signal tags; the draft cites their source IDs.",
+      "Runs on 2,165 transactions from a public-domain (CC0) synthetic dataset. Dispute outcomes are kept out of the score.",
+      "A production path on AWS is documented: MSK or Kinesis, SageMaker, Bedrock with OpenSearch, and Step Functions with approval gates.",
+    ],
+    evidence: ["Live on GitHub Pages", "7 dependency-free Node tests run in CI on every push; latest run passing"],
+    limits: "The score is a hand-written heuristic, not a trained model. Policies are fictional, and nothing takes payment action.",
+    stack: ["JavaScript", "HTML/CSS", "Node test runner", "GitHub Actions", "GitHub Pages"],
+    repo: "https://github.com/Adharsha07/sentinel-fraud-intelligence",
+    demo: "https://adharsha07.github.io/sentinel-fraud-intelligence/",
+    source: "github.com/Adharsha07/sentinel-fraud-intelligence README, tests and CI runs (read with gh)",
+  },
+  {
     id: "support",
     name: "Customer-support AI assistant",
-    kicker: "Version-aware retrieval · validated model output",
-    status: "Runnable locally · no public demo",
+    hook: "Return-policy answers that cite the exact policy version, or ask for what is missing.",
+    mainSkill: "Grounded LLM answers with validated output",
+    kicker: "Version-aware policy answers · validated model output",
+    status: "Runnable locally · Docker · public repo",
     summary:
       "A support assistant that answers return-policy questions from versioned policy documents, cites the passage it used, asks for missing details, and says so when evidence is absent or conflicting.",
     how: [
-      "Deterministic policy selection by purchase date, country and category; overlapping versions produce a conflict, not a guess.",
-      "Optional local Qwen 2.5 (1.5B) extracts structured facts from the selected passage; the backend validates them before rendering.",
-      "Model failures fall back to the verified passage. Clients cannot submit facts that override the backend.",
+      "Customer accounts with PBKDF2 password hashing and expiring bearer sessions; order lookup in SQLite is scoped to the signed-in customer.",
+      "Deterministic policy selection by purchase date, country and category; overlapping versions produce a conflict, not a guess. Answers cite the policy version.",
+      "Optional local Qwen 2.5 (1.5B) extracts structured facts; the backend validates them, and model failures fall back to the verified passage.",
+      "Tickets are persisted and only support agents can resolve them. Runs in Docker.",
     ],
     evidence: [
-      "61-test suite passing, including HTTP API tests",
+      "77 automated tests passing (run locally for this site)",
     ],
-    limits: "Fictional policy data. Not semantic RAG or general conversational support yet.",
-    stack: ["Python", "Ollama", "Qwen 2.5", "HTTP API", "unittest"],
-    repo: "https://github.com/Adharsha07/ai-engineering-experiments/tree/main/projects/customer-support-ai",
-    source: "~/Documents/PROJECTS/projects/customer-support-ai/README.md",
+    limits:
+      "Fictional customers, orders and policies. The policy engine is deliberately bounded: it does not promise refund approval or invent an exact deadline.",
+    stack: ["Python", "SQLite", "Ollama", "Qwen 2.5", "Docker", "unittest"],
+    repo: "https://github.com/Adharsha07/customer-support-ai",
+    source: "github.com/Adharsha07/customer-support-ai README; test suite run locally (70 + 7 OK)",
   },
   {
     id: "shopping",
     name: "Evidence shopping assistant",
+    hook: 'Answers "will this shoe work for me?" only from reviews that match the intended use.',
+    mainSkill: "Evidence-grounded answers",
+    shot: { file: "shopping.webp", alt: "Evidence shopping lab: a question form with product, activity and duration, and an evidence panel showing conflicting experiences and a separate manufacturer claim" },
     kicker: "Answer from evidence · show disagreement",
-    status: "Learning prototype · milestone 1",
+    status: "Learning prototype · live demo",
     summary:
       "A browser prototype that answers \"will this shoe work for me?\" only from reviews that match the intended use, shows every source, and keeps manufacturer claims separate from customer evidence.",
     how: [
@@ -248,15 +339,20 @@ export const projects: Project[] = [
       "Reviews filtered by activity and ranked by closeness to the requested duration; sentiment never affects rank.",
       "Conflicting reviews are both shown; no reviews means no claim of comfort.",
     ],
-    evidence: ["Runs with no model, API keys or network calls", "Automated evidence-behaviour checks included"],
+    evidence: [
+      "Live on GitHub Pages",
+      "9 evidence-behaviour tests passing (run locally for this site)",
+      "Runs with no model, API keys or network calls",
+    ],
     limits: "Tiny fictional dataset with manual labels. No free-text interpretation yet.",
     stack: ["JavaScript", "Node test runner", "HTML"],
-    repo: "https://github.com/Adharsha07/ai-engineering-experiments/tree/main/projects/shopping-assistant",
-    source: "~/Documents/PROJECTS/projects/shopping-assistant/README.md",
+    repo: "https://github.com/Adharsha07/evidence-shopping-assistant",
+    demo: "https://adharsha07.github.io/evidence-shopping-assistant/",
+    source: "github.com/Adharsha07/evidence-shopping-assistant README; node --test run locally (9 pass)",
   },
 ];
 
-/** Skills as listed in the résumé's Technical Skills table (condensed, same wording). */
+/** Skills as listed in the resume's Technical Skills table (condensed, same wording). */
 export const resumeSkills: { group: string; items: string }[] = [
   { group: "Generative AI & LLM", items: "Hugging Face Transformers, OpenAI APIs, LangChain, RAG, vector embeddings, prompt engineering, LLM evaluation pipelines, semantic search, agentic AI workflows, Vertex AI Agent Builder, Vertex AI Search" },
   { group: "Machine learning & NLP", items: "Scikit-learn, TensorFlow, PyTorch, Keras, XGBoost, LightGBM, CatBoost, spaCy, BERT, CNN, RNN, LSTM, NER, text classification" },

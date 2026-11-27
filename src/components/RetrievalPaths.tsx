@@ -76,12 +76,14 @@ export default function RetrievalPaths() {
           .filter((c) => c.hit)
           .map((c, k) => (
             <g key={`s${c.i}`} className="rp-signal">
-              <circle r="3.5">
+              <circle r="3.5" visibility="hidden">
+                <set attributeName="visibility" to="visible" begin={`${k * 0.35}s`} />
                 <animateMotion dur="1.6s" begin={`${k * 0.35}s`} repeatCount="4" fill="freeze">
                   <mpath href={`#rp-in-${c.i}`} />
                 </animateMotion>
               </circle>
-              <circle r="3.5">
+              <circle r="3.5" visibility="hidden">
+                <set attributeName="visibility" to="visible" begin={`${0.8 + k * 0.35}s`} />
                 <animateMotion dur="1.6s" begin={`${0.8 + k * 0.35}s`} repeatCount="4" fill="freeze">
                   <mpath href={`#rp-out-${c.i}`} />
                 </animateMotion>

@@ -7,7 +7,8 @@
 export type SphereNode = { x: number; y: number; z: number; tint: number; scatter: [number, number, number] };
 export type Sphere = { nodes: SphereNode[]; edges: [number, number][] };
 
-function rng(seed: number) {
+/** Small deterministic PRNG (Park–Miller), so every render of a form is identical. */
+export function rng(seed: number) {
   let s = seed;
   return () => {
     s = (s * 16807) % 2147483647;

@@ -3,15 +3,15 @@
 import { useState } from "react";
 import { matrixRoleLabels, matrixRoles, skillGroups } from "@/content/profile";
 
-/** Skills × roles as an attention map. It is a real table; colour is never the only signal. */
-export default function AttentionMatrix() {
+/** Table view of the skills chart: skills × roles. Colour is never the only signal (each cell says used / not listed). */
+export default function AttentionMatrix({ groups = skillGroups }: { groups?: typeof skillGroups }) {
   const [col, setCol] = useState<number | null>(null);
   const [row, setRow] = useState<string | null>(null);
 
   return (
-    <div className="relative mt-10 overflow-x-auto pb-2" tabIndex={0} role="region" aria-label="Skills by role table, scrollable">
+    <div className="relative mt-8 overflow-x-auto pb-2" tabIndex={0} role="region" aria-label="Skills by role table, scrollable">
       <table className="w-full min-w-[560px] border-collapse" onMouseLeave={() => { setCol(null); setRow(null); }}>
-        <caption className="t-label pb-4 text-left">Skill used in role · source: résumé</caption>
+        <caption className="t-label pb-4 text-left">Skill used in role · source: resume</caption>
         <thead>
           <tr>
             <th scope="col" className="w-[44%]">
@@ -32,7 +32,7 @@ export default function AttentionMatrix() {
             </th>
           </tr>
         </thead>
-        {skillGroups.map((g) => (
+        {groups.map((g) => (
           <tbody key={g.group}>
             <tr>
               <th scope="colgroup" colSpan={matrixRoles.length + 2} className="t-label pt-5 pb-2 text-left font-medium">

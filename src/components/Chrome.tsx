@@ -62,10 +62,10 @@ export function ThemeToggle() {
       type="button"
       onClick={toggle}
       className="t-label inline-flex min-h-11 items-center gap-2 px-2 hover:text-paper"
-      aria-label={`${theme === "dark" ? "Dark" : "Light"} theme, switch to ${theme === "dark" ? "light" : "dark"}`}
+      aria-label={`${theme === "dark" ? "Dark" : "Silver"} theme, switch to ${theme === "dark" ? "silver" : "dark"}`}
     >
       <span aria-hidden className="inline-block size-2.5 border border-current" style={{ background: theme === "light" ? "currentColor" : "transparent" }} />
-      {theme === "dark" ? "Dark" : "Light"}
+      {theme === "dark" ? "Dark" : "Silver"}
     </button>
   );
 }
@@ -110,7 +110,7 @@ export function Nav({ name }: { name: string }) {
     return () => io.disconnect();
   }, []);
   return (
-    <header className="no-print fixed inset-x-0 top-0 z-40 border-b border-rule/60 bg-ink/80 backdrop-blur-sm supports-[backdrop-filter]:bg-ink/65">
+    <header data-glass="refract" className="glass glass--bar no-print fixed inset-x-0 top-0 z-40 !border-x-0 !border-t-0 border-b">
       <nav className="wrap flex h-14 items-center justify-between gap-4" aria-label="Primary">
         <a href="#input" className="t-data flex min-h-11 items-center gap-3 text-paper no-underline">
           <span className="whitespace-nowrap font-medium">{name}</span>

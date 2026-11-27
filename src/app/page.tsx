@@ -1,13 +1,27 @@
-import AttentionMatrix from "@/components/AttentionMatrix";
+import Expertise from "@/components/Expertise";
 import { LayerHeader, MotionRuntime, Nav } from "@/components/Chrome";
 import Lattice from "@/components/Lattice";
+import ProjectList from "@/components/ProjectList";
+import LiquidGlassRuntime from "@/components/LiquidGlassRuntime";
+import SphereCursor from "@/components/SphereCursor";
 import SphereFallback from "@/components/SphereFallback";
-import { ArrowDown, ArrowRight, ArrowUpRight, Check } from "@/components/Icons";
+import { ArrowDown, ArrowRight, ArrowUpRight } from "@/components/Icons";
 import RetrievalPaths from "@/components/RetrievalPaths";
 import Systems from "@/components/Systems";
 import Thesis from "@/components/Thesis";
 import Timeline from "@/components/Timeline";
 import { profile, projects, roles } from "@/content/profile";
+import type { FormId } from "@/lib/particleForms";
+
+/** Each project gets its own particle form (lib/particleForms.ts); the shape echoes what the project does. */
+const projectForms: Record<string, FormId> = {
+  healthintel: "pulse-ring",
+  fraud: "anomaly-graph",
+  sentinel: "radar",
+  support: "wave-field",
+  northstar: "north-star",
+  shopping: "lattice",
+};
 
 function Tokens({ text, delay = 0 }: { text: string; delay?: number }) {
   return (
@@ -32,34 +46,37 @@ export default function Home() {
         Skip to content
       </a>
       <MotionRuntime />
+      <SphereCursor />
+      <LiquidGlassRuntime />
       <Lattice fallback={<SphereFallback />} />
       <Nav name={profile.name} />
 
       <main id="main" className="relative z-10">
         {/* L0 · input */}
-        <section id="input" data-layer="0" className="flex min-h-[100svh] flex-col justify-end pt-24 pb-16 sm:pb-20">
+        <section id="input" data-layer="0" className="flex min-h-[100svh] flex-col justify-end overflow-x-clip pt-24 pb-16 sm:pb-20">
           <div className="wrap w-full">
             <LayerHeader index={0} name="input" shape="[tokens=2]" />
             <h1 className="t-display-xl">
               <span className="sr-only">{profile.name}, {profile.role}</span>
               <span aria-hidden>
                 <Tokens text="Adharsha" />
-                <span className="tok italic text-paper-dim" style={{ animationDelay: "110ms" }}>
+                <span className="tok hero-last italic text-paper-dim" style={{ animationDelay: "110ms" }}>
                   Velen
                 </span>
-                <span className="caret" />
               </span>
             </h1>
-            <p className="t-lead mt-7 max-w-[36ch]">{profile.lead}</p>
-            <div className="mt-8 flex flex-wrap gap-3">
+            <p className="t-lead emerge mt-7 max-w-[36ch]" style={{ animationDelay: "380ms" }}>
+              {profile.lead}
+            </p>
+            <div className="emerge mt-8 flex flex-wrap gap-3" style={{ animationDelay: "560ms" }}>
               <a href="#agents" className="btn btn-primary">
                 See an agent run <ArrowRight />
               </a>
               <a href={profile.resumePdf} className="btn" download>
-                Download résumé <ArrowDown className="down" />
+                Download Resume <ArrowDown className="down" />
               </a>
             </div>
-            <p className="t-data mt-14 flex max-w-3xl items-start gap-3 border-t border-rule pt-6 text-paper-dim">
+            <p className="t-data emerge mt-14 flex max-w-3xl items-start gap-3 border-t border-rule pt-6 text-paper-dim" style={{ animationDelay: "720ms" }}>
               <span className="mt-1.5 inline-block size-1.5 shrink-0 bg-signal" aria-hidden />
               <span>
                 <span className="text-paper">Now:</span> {roles[0].title}, {roles[0].org}. RAG with LangGraph, LLM
@@ -72,7 +89,7 @@ export default function Home() {
         <Thesis />
 
         {/* L1 · embedding */}
-        <section id="embedding" data-layer="1" className="scroll-mt-14 py-24 sm:py-32">
+        <section id="embedding" data-layer="1" className="scroll-mt-14 overflow-x-clip py-24 sm:py-32">
           <div className="wrap">
             <LayerHeader index={1} name="embedding" shape="[roles=5, years=2014–2026]" />
             <div className="grid gap-6 md:grid-cols-12">
@@ -93,19 +110,17 @@ export default function Home() {
         {/* L2 · attention */}
         <section id="attention" data-layer="2" className="scroll-mt-14 py-24 sm:py-32">
           <div className="wrap">
-            <LayerHeader index={2} name="attention" shape="[skills=15, roles=5]" />
+            <LayerHeader index={2} name="attention" shape="[skills=15, roles=5, years=2014–2026]" />
             <div className="grid gap-6 md:grid-cols-12">
               <h2 className="t-display-l md:col-span-7">
-                Where each skill <em className="text-paper-dim">attended.</em>
+                Where the skills <em className="text-paper-dim">came from.</em>
               </h2>
               <p className="self-end text-paper-dim md:col-span-5 md:max-w-[52ch]">
-                A filled cell means the skill is named in that role on the résumé, nothing finer. Hover a row or a
-                column to light it up; the right edge counts the roles.
+                Every line is one fact from the resume: a role that names a skill. Trace a role to see what it
+                used, or a skill to see where it came from. Timeline and Table show the same facts.
               </p>
             </div>
-            <div>
-              <AttentionMatrix />
-            </div>
+            <Expertise />
           </div>
         </section>
 
@@ -128,7 +143,7 @@ export default function Home() {
         </section>
 
         {/* L4 · inference */}
-        <section id="inference" data-layer="4" className="scroll-mt-14 py-24 sm:py-32">
+        <section id="inference" data-layer="4" className="scroll-mt-14 overflow-x-clip py-24 sm:py-32">
           <div className="wrap">
             <LayerHeader index={4} name="inference" shape={`[projects=${projects.length}]`} />
             <div className="grid gap-6 md:grid-cols-12">
@@ -136,72 +151,11 @@ export default function Home() {
                 Built in the open, <em className="text-paper-dim">limits included.</em>
               </h2>
               <p className="self-end text-paper-dim md:col-span-5 md:max-w-[52ch]">
-                Personal projects, described at their real status. Each lists what is proven, what is not, and where the
-                code lives.
+                Personal projects, described at their real status. Open one to see its dashboard, what is proven, what is
+                not, and where the code lives.
               </p>
             </div>
-            <ol className="mt-12 border-t border-rule">
-              {projects.map((p) => (
-                <li key={p.id} className="border-b border-rule py-10 sm:py-14">
-                  <article className="grid gap-6 md:grid-cols-12" aria-labelledby={`p-${p.id}`}>
-                    <div className="md:col-span-5">
-                      <h3 id={`p-${p.id}`} className="t-heading">
-                        {p.name}
-                      </h3>
-                      <p className="t-data mt-3 inline-block border border-rule px-2 py-1 text-paper-dim">{p.status}</p>
-                      <div className="mt-6 flex flex-wrap gap-3">
-                        {p.repo ? (
-                          <a href={p.repo} className="btn" target="_blank" rel="noopener noreferrer">
-                            Source on GitHub <ArrowUpRight className="up" />
-                            <span className="sr-only"> (opens in a new tab)</span>
-                          </a>
-                        ) : (
-                          <span className="t-data text-paper-dim">Repository not public yet</span>
-                        )}
-                        {p.id === "fraud" && (
-                          <a href="#agents" className="btn">
-                            Run its workflow <ArrowRight />
-                          </a>
-                        )}
-                      </div>
-                    </div>
-                    <div className="md:col-span-7">
-                      <p className="t-lead">{p.summary}</p>
-                      <div className="mt-8 grid gap-8 sm:grid-cols-2">
-                        <div>
-                          <p className="t-label mb-3">How it works</p>
-                          <ul className="grid gap-3 text-[15px] text-paper-dim">
-                            {p.how.map((h) => (
-                              <li key={h}>{h}</li>
-                            ))}
-                          </ul>
-                        </div>
-                        <div>
-                          <p className="t-label mb-3">Evidence</p>
-                          <ul className="grid gap-3 text-[15px]">
-                            {p.evidence.map((e) => (
-                              <li key={e} className="grid grid-cols-[16px_1fr] gap-2">
-                                <Check className="mt-1 text-signal" />
-                                {e}
-                              </li>
-                            ))}
-                          </ul>
-                          <p className="t-label mt-6 mb-2">Limits</p>
-                          <p className="text-[15px] text-paper-dim">{p.limits}</p>
-                        </div>
-                      </div>
-                      <ul className="mt-8 flex flex-wrap gap-x-4 gap-y-1" aria-label="Stack">
-                        {p.stack.map((s) => (
-                          <li key={s} className="t-data text-paper-dim">
-                            {s}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  </article>
-                </li>
-              ))}
-            </ol>
+            <ProjectList projects={projects} forms={projectForms} />
           </div>
         </section>
 
@@ -229,7 +183,7 @@ export default function Home() {
                   <span className="sr-only"> (opens in a new tab)</span>
                 </a>
                 <a href={profile.resumePdf} className="btn" download>
-                  Download résumé <ArrowDown className="down" />
+                  Download Resume <ArrowDown className="down" />
                 </a>
               </div>
             </div>

@@ -23,7 +23,7 @@ test.describe("portfolio", () => {
     for (const h of new Set(hrefs)) await expect(page.locator(h)).toBeAttached();
   });
 
-  test("résumé PDF and résumé page are served", async ({ page, request }) => {
+  test("resume PDF and resume page are served", async ({ page, request }) => {
     await page.goto("/");
     const href = await page.locator('a[download]').first().getAttribute("href");
     const pdf = await request.get(href!);
@@ -40,9 +40,36 @@ test.describe("portfolio", () => {
     expect(links.length).toBeGreaterThan(0);
     for (const l of links) {
       expect(l.rel).toContain("noopener");
-      expect(l.href).toMatch(/^https:\/\/(github\.com\/Adharsha07|www\.linkedin\.com\/in\/adharsha-velen-kalyana-sundaram-1b4870434\/)/);
+      expect(l.href).toMatch(/^https:\/\/(github\.com\/Adharsha07|adharsha07\.github\.io\/|www\.linkedin\.com\/in\/adharsha-velen-kalyana-sundaram-1b4870434\/)/);
+      // The old monorepo sub-paths 404 now that each project has its own repository.
+      expect(l.href).not.toContain("/tree/main/projects/");
     }
+    // Each project shows its repository, or says plainly why there is no link.
+    const projects = page.locator("#inference article");
+    await expect(projects).toHaveCount(6);
+    await expect(page.locator("#inference").getByText("Repository private", { exact: true })).toHaveCount(1);
+    await expect(page.locator('#inference a[href^="https://adharsha07.github.io/"]')).toHaveCount(2);
     await expect(page.locator('a[href^="mailto:"]').first()).toHaveAttribute("href", "mailto:adharshavelengk@gmail.com");
+  });
+
+  test("projects: healthcare first, a card opens to a quick overview, then full details", async ({ page }) => {
+    await page.goto("/");
+    const names = await page.locator("#inference .proj-name").allTextContents();
+    expect(names.slice(0, 3)).toEqual(["HealthIntel AI", "Northstar CareOps Intelligence", "Fraud intelligence platform"]);
+    const hook = page.locator("#p-healthintel");
+    await expect(hook).toHaveAttribute("aria-expanded", "false");
+    await hook.click();
+    await expect(hook).toHaveAttribute("aria-expanded", "true");
+    const panel = page.locator("#pd-healthintel");
+    await expect(panel.getByText("Quick overview")).toBeVisible();
+    await expect(panel.locator("img")).toHaveAttribute("src", /\/projects\/healthintel\.webp$/);
+    const more = panel.getByRole("button", { name: "Full details" });
+    await more.click();
+    await expect(more).toHaveAttribute("aria-expanded", "true");
+    await expect(panel.getByText("Full stack")).toBeVisible();
+    // Opening another project closes the first.
+    await page.locator("#p-sentinel").click();
+    await expect(hook).toHaveAttribute("aria-expanded", "false");
   });
 
   test("no horizontal overflow", async ({ page }) => {
@@ -80,24 +107,60 @@ test.describe("portfolio", () => {
   test("architecture: choosing a component shows its description", async ({ page }) => {
     await page.goto("/");
     await page.getByRole("tab", { name: "System architecture" }).click();
-    await page.getByRole("button", { name: "PolicyRetriever" }).click();
-    await expect(page.getByRole("button", { name: "PolicyRetriever" })).toHaveAttribute("aria-pressed", "true");
+    const node = page.getByRole("button", { name: /^PolicyRetriever/ });
+    await node.click();
+    await expect(node).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator("#agents")).toContainText("BM25 fallback when vector search finds nothing");
+  });
+
+  test("architecture: a flow can be traced step by step", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("tab", { name: "System architecture" }).click();
+    await page.getByRole("button", { name: "Approve or reject" }).click();
+    await page.getByRole("button", { name: "Pause", exact: true }).click();
+    await expect(page.locator(".arch-now")).toContainText("Step 1 of 5");
+    await page.getByRole("button", { name: "Next step" }).click();
+    await page.getByRole("button", { name: "Next step" }).click();
+    await page.getByRole("button", { name: "Next step" }).click();
+    await expect(page.locator(".arch-now")).toContainText("finalize records the decision in audit_log");
+    await expect(page.locator('.arch-step[aria-current="step"]')).toContainText("finalize");
+    await page.getByRole("button", { name: "Show all" }).click();
+    await expect(page.locator(".arch-now")).toHaveCount(0);
+  });
+
+  test("skills: streams, domain filter, role trace, timeline and table views", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator(".st-skill")).toHaveCount(15);
+    await page.getByRole("button", { name: "Cloud", exact: true }).click();
+    await expect(page.locator(".st-skill")).toHaveCount(3);
+    const fiserv = page.getByRole("button", { name: /^Fiserv\s*2022/ });
+    await fiserv.click();
+    await expect(fiserv).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".st-skill.on")).toHaveCount(1); // AWS is the only cloud skill named at Fiserv
+    await page.getByRole("button", { name: "Timeline", exact: true }).click();
+    await expect(page.locator(".sk-skill")).toHaveCount(3);
+    await page.getByRole("button", { name: "Table", exact: true }).click();
+    await expect(page.locator('#attention tbody th[scope="row"]')).toHaveCount(3);
+    await expect(page.locator("#attention table")).toContainText("Azure");
   });
 
   test("theme toggle switches and persists", async ({ page }) => {
     await page.goto("/");
-    await page.getByRole("button", { name: /switch to light/i }).click();
+    // Dark cinematic is the default; the silver theme (data-theme="light") is one click away and persists.
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await page.getByRole("button", { name: /switch to silver/i }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   });
 
-  test("reduced motion: no WebGL scene, static lattice instead", async ({ page }) => {
+  test("reduced motion: no animated background, static sphere instead", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
     await page.waitForTimeout(2000);
-    await expect(page.locator("canvas")).toHaveCount(0);
+    // No WebGL or canvas sphere in the background layer and no custom cursor; small badges draw one still frame.
+    await expect(page.locator(".lattice-layer canvas")).toHaveCount(0);
+    await expect(page.locator(".sphere-cursor")).toHaveCount(0);
     await expect(page.locator(".lattice-fallback svg")).toBeVisible();
   });
 

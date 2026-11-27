@@ -2,12 +2,12 @@ import type { Metadata } from "next";
 import { profile, resumeSkills, roles } from "@/content/profile";
 
 export const metadata: Metadata = {
-  title: "Résumé",
-  description: `Résumé of ${profile.name}, AI Engineer.`,
+  title: "Resume",
+  description: `Resume of ${profile.name}, AI Engineer.`,
   alternates: { canonical: "/resume/" },
 };
 
-/** Printable résumé. scripts/make-resume-pdf.mjs prints this page to public/Adharsha_Velen_Resume.pdf. */
+/** Printable resume. scripts/make-resume-pdf.mjs prints this page to public/Adharsha_Velen_Resume.pdf. */
 export default function ResumePage() {
   return (
     <main className="resume mx-auto max-w-[820px] bg-white px-10 py-10 text-[#141412]">

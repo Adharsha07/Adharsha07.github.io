@@ -2,8 +2,8 @@
 
 import "@xyflow/react/dist/style.css";
 import { BaseEdge, getBezierPath, Handle, Position, ReactFlow, type Edge, type EdgeProps, type Node, type NodeProps } from "@xyflow/react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { archEdges, archNodes, runEdges, runNodes } from "@/content/systems";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { runEdges, runNodes } from "@/content/systems";
 
 type NodeState = "idle" | "active" | "done" | "waiting" | "skipped" | "error";
 type FlowData = { label: string; detail: string; kind?: string; state: NodeState; vertical: boolean; selected?: boolean };
@@ -275,116 +275,6 @@ export function AgentRun() {
             </li>
           ))}
         </ol>
-      </div>
-    </div>
-  );
-}
-
-/* ---------------- Architecture (click a component for details) ---------------- */
-
-const ARCH_POS: Record<string, [number, number]> = {
-  analyst: [0, 0],
-  ui: [0, 130],
-  api: [230, 130],
-  service: [460, 130],
-  graph: [690, 130],
-  scorer: [920, 0],
-  retriever: [920, 130],
-  llm: [920, 260],
-  registry: [1150, 0],
-  appdb: [1150, 165],
-  ckpt: [1150, 330],
-  offline: [690, 330],
-};
-
-export function Architecture() {
-  const box = useRef<HTMLDivElement>(null);
-  const vertical = useVertical(box);
-  const [sel, setSel] = useState("graph");
-  const selected = archNodes.find((n) => n.id === sel)!;
-
-  const nodes: Node<FlowData>[] = useMemo(
-    () =>
-      archNodes.map((n) => {
-        const [x, y] = ARCH_POS[n.id];
-        return {
-          id: n.id,
-          type: "step",
-          position: vertical ? { x: y * 0.62, y: x * 0.5 } : { x, y },
-          data: {
-            label: n.label,
-            detail: n.group,
-            state: n.id === sel ? "done" : "idle",
-            vertical,
-            selected: n.id === sel,
-          },
-          draggable: false,
-          focusable: false,
-        };
-      }),
-    [sel, vertical],
-  );
-  const edges: Edge[] = archEdges.map(([a, b, label]) => {
-    const on = a === sel || b === sel;
-    return {
-      id: `${a}-${b}`,
-      source: a,
-      target: b,
-      label,
-      labelStyle: { fill: "var(--paper-dim)", fontFamily: "var(--font-mono)", fontSize: 10 },
-      labelBgStyle: { fill: "var(--ink)" },
-      style: { stroke: on ? "var(--signal)" : "var(--rule)", strokeWidth: on ? 1.6 : 1.1 },
-      type: "pulse",
-      data: { live: on, passes: 3 },
-    };
-  });
-
-  return (
-    <div className="grid gap-6 lg:grid-cols-12">
-      <div ref={box} className="relative border border-rule bg-ink/70 lg:col-span-8" style={{ height: vertical ? 760 : 460 }}>
-        <ReactFlow
-          key={vertical ? "v" : "h"}
-          nodes={nodes}
-          edges={edges}
-          nodeTypes={nodeTypes}
-          edgeTypes={edgeTypes}
-          onNodeClick={(_, n) => setSel(n.id)}
-          fitView
-          minZoom={0.2}
-          onInit={(rf) => window.setTimeout(() => rf.fitView({ padding: 0.08 }), 60)}
-          fitViewOptions={{ padding: 0.08 }}
-          nodesDraggable={false}
-          nodesConnectable={false}
-          panOnDrag={false}
-          panOnScroll={false}
-          zoomOnScroll={false}
-          zoomOnPinch={false}
-          zoomOnDoubleClick={false}
-          preventScrolling={false}
-          aria-label="Fraud platform system architecture"
-        />
-      </div>
-      <div className="lg:col-span-4">
-        <p className="t-label">Component</p>
-        <h4 className="t-heading mt-2">{selected.label}</h4>
-        <p className="mt-3 text-paper-dim" aria-live="polite">
-          {selected.detail}
-        </p>
-        <p className="t-label mt-8 mb-2">All components</p>
-        <ul className="flex flex-wrap gap-1.5">
-          {archNodes.map((n) => (
-            <li key={n.id}>
-              <button
-                type="button"
-                onClick={() => setSel(n.id)}
-                aria-pressed={n.id === sel}
-                className={`t-data min-h-9 border px-2.5 py-1 transition-colors ${n.id === sel ? "border-signal text-paper" : "border-rule text-paper-dim hover:text-paper"}`}
-              >
-                {n.label}
-              </button>
-            </li>
-          ))}
-        </ul>
       </div>
     </div>
   );

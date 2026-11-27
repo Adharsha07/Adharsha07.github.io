@@ -5,7 +5,7 @@ import DataStream from "./DataStream";
 
 /**
  * The page's one authored scroll moment: a pinned statement whose words light up as the visitor scrolls,
- * the way a sequence is consumed token by token. Every claim traces to the résumé summary
+ * the way a sequence is consumed token by token. Every claim traces to the resume summary
  * (RAG over enterprise knowledge, tool calling with guardrails, evaluation before release, human review workflows).
  */
 const TEXT =
