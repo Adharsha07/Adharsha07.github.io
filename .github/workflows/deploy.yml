@@ -20,8 +20,10 @@ jobs:
     runs-on: ubuntu-latest
     env:
       # A <user>.github.io repository is served from the root; any other repo from /<repo>.
-      NEXT_PUBLIC_BASE_PATH: ${{ endsWith(github.event.repository.name, '.github.io') && '' || format('/{0}', github.event.repository.name) }}
-      NEXT_PUBLIC_SITE_URL: https://${{ github.repository_owner }}.github.io${{ endsWith(github.event.repository.name, '.github.io') && '' || format('/{0}', github.event.repository.name) }}
+      # Note: the empty string is falsy in Actions expressions, so `cond && '' || x` always yields x. Put the
+      # non-empty value first: `!cond && x || ''`.
+      NEXT_PUBLIC_BASE_PATH: ${{ !endsWith(github.event.repository.name, '.github.io') && format('/{0}', github.event.repository.name) || '' }}
+      NEXT_PUBLIC_SITE_URL: https://${{ github.repository_owner }}.github.io${{ !endsWith(github.event.repository.name, '.github.io') && format('/{0}', github.event.repository.name) || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
