@@ -58,8 +58,12 @@ test.describe("portfolio", () => {
     expect(names.slice(0, 3)).toEqual(["HealthIntel AI", "Northstar CareOps Intelligence", "Fraud intelligence platform"]);
     const hook = page.locator("#p-healthintel");
     await expect(hook).toHaveAttribute("aria-expanded", "false");
-    await hook.click();
-    await expect(hook).toHaveAttribute("aria-expanded", "true");
+    // A click that lands before React hydrates does nothing (the static HTML has no handler yet), which happens on
+    // a slow machine; retry until the card responds.
+    await expect(async () => {
+      if ((await hook.getAttribute("aria-expanded")) !== "true") await hook.click();
+      await expect(hook).toHaveAttribute("aria-expanded", "true", { timeout: 1500 });
+    }).toPass({ timeout: 20_000 });
     const panel = page.locator("#pd-healthintel");
     await expect(panel.getByText("Quick overview")).toBeVisible();
     await expect(panel.locator("img")).toHaveAttribute("src", /\/projects\/healthintel\.webp$/);

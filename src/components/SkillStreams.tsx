@@ -105,6 +105,13 @@ export default function SkillStreams({ groups }: { groups: Group[] }) {
   }, []);
 
   const L = useMemo(() => layout(groups, wide), [groups, wide]);
+  // Both layouts' proportions, so CSS can reserve the right height from the first paint. The server can't know the
+  // width and renders the wide layout; without this, phones and tablets jumped ~1,300px when the narrow one mounted.
+  const frame = useMemo(() => {
+    const w = layout(groups, true);
+    const n = layout(groups, false);
+    return { "--st-ar-wide": `${w.W} / ${w.H}`, "--st-ar-narrow": `${n.W} / ${n.H}` } as React.CSSProperties;
+  }, [groups]);
 
   // One stream per (role, skill) fact, routed role → core → skill with small offsets so lines bundle, not overlap.
   const streams = useMemo(() => {
@@ -184,6 +191,7 @@ export default function SkillStreams({ groups }: { groups: Group[] }) {
         <span>Each line: the resume names that skill in that role. Select a role or a skill to trace it.</span>
       </div>
 
+      <div className="streams-frame" style={frame}>
       <svg viewBox={`0 0 ${L.W} ${L.H}`} className="streams-svg" role="group" aria-label="Skills by role, drawn as streams through a central core">
         <defs>
           <radialGradient id="st-core">
@@ -319,6 +327,7 @@ export default function SkillStreams({ groups }: { groups: Group[] }) {
           );
         })}
       </svg>
+      </div>
       {/* Descriptions for assistive tech; names come from the visible text. */}
       <div className="sr-only">
         {ORDER.map((role, i) => (

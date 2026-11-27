@@ -1246,10 +1246,23 @@ html.sphere-cursor-on * {
 }
 
 /* ---------- Skill streams ---------- */
+.streams {
+  /* The chart switches layout at 760px of its own width (SkillStreams.tsx); the frame reserves that layout's height
+     with the same threshold, so nothing below moves when the script swaps layouts. */
+  container-type: inline-size;
+}
+.streams-frame {
+  aspect-ratio: var(--st-ar-wide);
+}
+@container (max-width: 759.98px) {
+  .streams-frame {
+    aspect-ratio: var(--st-ar-narrow);
+  }
+}
 .streams-svg {
   display: block;
   width: 100%;
-  height: auto;
+  height: 100%;
   overflow: visible;
 }
 .st-line path {
