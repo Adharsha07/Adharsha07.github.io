@@ -119,7 +119,7 @@ export function Nav({ name, context }: { name: string; context?: string }) {
     return () => io.disconnect();
   }, [home]);
   return (
-    <header data-glass="refract" className="glass glass--bar no-print fixed inset-x-0 top-0 z-40 !border-x-0 !border-t-0 border-b">
+    <header data-glass="refract" className="site-header glass glass--bar no-print fixed inset-x-0 top-0 z-40 !border-x-0 !border-t-0 border-b">
       <nav className="wrap flex h-14 items-center justify-between gap-4" aria-label="Primary">
         <a href={home ? "#input" : `${BASE}/`} className="t-data flex min-h-11 items-center gap-3 text-paper no-underline">
           <span className="whitespace-nowrap font-medium">{name}</span>

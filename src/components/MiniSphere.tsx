@@ -44,6 +44,7 @@ export default function MiniSphere({ onReady }: { onReady?: () => void }) {
     let burst = 0;
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
+      if (document.documentElement.classList.contains("xp-active")) return; // the Experience field is on screen
       const scroll = window.scrollY / window.innerHeight;
       // Far down the page the sphere is a faint backdrop: draw at a third of the rate to save battery.
       if (scroll > 2 && frame++ % 3) return;

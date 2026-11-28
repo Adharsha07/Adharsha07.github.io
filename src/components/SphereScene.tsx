@@ -713,8 +713,11 @@ export default function SphereScene({ onReady }: { onReady?: () => void }) {
     readColors(s);
     const mo = new MutationObserver(() => readColors(s));
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-    const onVis = () => setVisible(!document.hidden);
+    // Pause when the tab is hidden, or while the Experience section's own particle system is on screen.
+    const onVis = () => setVisible(!document.hidden && !document.documentElement.classList.contains("xp-active"));
     document.addEventListener("visibilitychange", onVis);
+    const xp = new MutationObserver(onVis);
+    xp.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
 
     let lastY = window.scrollY;
     const onScroll = () => {
@@ -766,6 +769,7 @@ export default function SphereScene({ onReady }: { onReady?: () => void }) {
     document.addEventListener("pointerleave", onLeave);
     return () => {
       mo.disconnect();
+      xp.disconnect();
       document.removeEventListener("visibilitychange", onVis);
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("pointermove", onMove);

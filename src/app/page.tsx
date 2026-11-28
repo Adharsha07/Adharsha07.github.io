@@ -9,7 +9,7 @@ import { ArrowDown, ArrowRight, ArrowUpRight } from "@/components/Icons";
 import RetrievalPaths from "@/components/RetrievalPaths";
 import Systems from "@/components/Systems";
 import Thesis from "@/components/Thesis";
-import Timeline from "@/components/Timeline";
+import ExperienceUniverse from "@/components/experience/ExperienceUniverse";
 import { profile, projects, roles } from "@/content/profile";
 import type { FormId } from "@/lib/particleForms";
 
@@ -91,19 +91,18 @@ export default function Home() {
         {/* L1 · embedding */}
         <section id="embedding" data-layer="1" className="scroll-mt-14 overflow-x-clip py-24 sm:py-32">
           <div className="wrap">
-            <LayerHeader index={1} name="embedding" shape="[roles=5, years=2014–2026]" />
+            <LayerHeader index={1} name="embedding" shape="[case_studies=5, years=2014–2026]" />
             <div className="grid gap-6 md:grid-cols-12">
               <h2 className="t-display-l md:col-span-7">
                 Twelve years, <em className="text-paper-dim">one trajectory.</em>
               </h2>
               <p className="self-end text-paper-dim md:col-span-5 md:max-w-[52ch]">
                 From hospital analytics and logistics forecasting, through public-sector data platforms, to RAG,
-                multi-agent and LLM systems in financial services and healthcare. Select a role to read what it involved.
+                multi-agent and LLM systems in financial services and healthcare. Open an experience: the network
+                re-forms into the system behind it.
               </p>
             </div>
-            <div>
-              <Timeline roles={roles} />
-            </div>
+            <ExperienceUniverse />
           </div>
         </section>
 

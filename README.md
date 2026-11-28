@@ -6,13 +6,13 @@
 |---|---|---|
 | L0 · input | Hero | Name, a one-line thesis and the current role, beside an interactive neural intelligence core (layered neurons, cascading impulses, a liquid-glass shell) that responds to the pointer and bursts apart as you scroll on |
 | — | Thesis | A pinned statement whose words light up as you scroll, over a data stream that strengthens with it |
-| L1 · embedding | Experience | Five roles on a real time axis that draws itself in, with a sphere marking now; select one to read its highlights and open its case study |
+| L1 · embedding | Experience | One persistent WebGL neural particle sphere with five liquid-glass company cards around it. Hovering a card tints and draws the network toward it; opening one re-forms every particle into that company's system (agent clusters, a transaction network, infrastructure tiers, logistics routes, analytical clusters) while the card expands in place into the full case study, with previous/next and a reverse morph back to the sphere |
 | L2 · attention | Expertise | Skill streams: every role-to-skill fact from the resume flows through a sphere core to the skill; trace a role or skill, filter by domain, or switch to Timeline or Table |
 | L3 · agents | Systems | A retrieval-pathways diagram of its evidence step, then the fraud platform's LangGraph workflow, runnable in the browser with failure injection and human approval, plus a system architecture map with four traceable flows |
 | L4 · inference | Projects | Six projects (healthcare first, then fraud analytics) as liquid-glass hook cards with a main skill. Opening one bursts it into a quick overview with a real dashboard screenshot, evidence and links; full details are one click further |
 | L5 · output | Contact | Email, LinkedIn, GitHub, résumé PDF |
 
-**Case studies** (`/experience/<slug>/`): one page per role with an industry graphic, an interactive React Flow architecture (conceptual), engineering contributions, challenges, impact, stack and a synthetic-data demo (agentic RAG, fraud scoring, data pipeline and API, demand forecasting, hospital operations dashboard).
+**Case studies** (opened in place from the Experience cards, and also at `/experience/<slug>/`): one per role with an industry graphic, an interactive React Flow architecture (conceptual), engineering contributions, challenges, impact, stack and a synthetic-data demo (agentic RAG, fraud scoring, data pipeline and API, demand forecasting, hospital operations dashboard).
 
 All content comes from one source résumé and from each project's own documentation (see `src/content/`). Nothing on the page goes beyond those sources.
 
@@ -72,10 +72,11 @@ To enable it, push the repository to GitHub, then set **Settings → Pages → S
 ```
 src/
   app/            page, layout (metadata, JSON-LD), /resume, robots, sitemap, globals.css (tokens)
-  components/     Lattice (wrapper) + SphereScene (3D) + SphereFallback (SVG) + MiniSphere (Canvas 2D), ProjectVisual, SphereCursor, Thesis + DataStream, RetrievalPaths, Timeline, Expertise (+ AttentionMatrix table view), AgentGraph, ArchitectureMap, Systems, Chrome (nav, theme, scroll), Icons
+  components/     Lattice (wrapper) + SphereScene (3D) + SphereFallback (SVG) + MiniSphere (Canvas 2D), ProjectVisual, SphereCursor, Thesis + DataStream, RetrievalPaths, experience/ (ExperienceUniverse cards + in-place case study, ExperienceField particle system), case/ (case-study sections, architecture, demos), Expertise (+ AttentionMatrix table view), AgentGraph, ArchitectureMap, Systems, Chrome (nav, theme, scroll), Icons
   content/        profile.ts (résumé-derived content), systems.ts + architecture.ts (diagram data from the fraud platform docs)
   lib/sphere.ts   deterministic network-sphere geometry shared by WebGL and SVG (lib/lattice.ts keeps the layer names)
   lib/burst.ts    the radial burst shared by the hero sphere and the project forms
+  lib/experienceFormations.ts, lib/experienceQuality.ts   the Experience particle formations and per-device density
   lib/dotSphere.ts, lib/particleForms.ts   Canvas 2D renderers: the sphere (phones, cursor, badges) and the six project forms
 tests/            site, layout-shift and screenshot specs
 scripts/          static server, résumé PDF printer

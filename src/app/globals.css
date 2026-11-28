@@ -1397,144 +1397,6 @@ html.sphere-cursor-on * {
   }
 }
 
-/* ---------- L1 timeline motion ---------- */
-.tl-axis {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 1px;
-  background: var(--rule);
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform 1100ms var(--ease-act);
-}
-.tl.is-in .tl-axis {
-  transform: none;
-}
-.tl .tl-year {
-  opacity: 0;
-  translate: 0 6px;
-  transition: opacity 600ms var(--ease-act), translate 600ms var(--ease-act);
-}
-.tl.is-in .tl-year {
-  opacity: 1;
-  translate: 0 0;
-}
-.tl .tl-bar-line {
-  position: relative;
-  overflow: hidden;
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform 900ms var(--ease-act), background-color 300ms;
-}
-.tl.is-in .tl-bar-line {
-  transform: none;
-}
-/* The selected role carries a travelling light. */
-.tl-bar-line.on::after {
-  content: "";
-  position: absolute;
-  inset: -2px auto -2px 0;
-  width: 30%;
-  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--paper) 90%, transparent), transparent);
-  animation: tl-light 2.6s var(--ease-prop) infinite;
-}
-@keyframes tl-light {
-  from {
-    transform: translateX(-100%);
-  }
-  to {
-    transform: translateX(340%);
-  }
-}
-.tl .tl-bar-label {
-  opacity: 0;
-  transition: opacity 600ms var(--ease-act);
-}
-.tl.is-in .tl-bar-label {
-  opacity: 1;
-}
-.tl-playhead {
-  position: absolute;
-  top: -4px;
-  left: 0;
-  width: 9px;
-  height: 9px;
-  margin-left: -4px;
-  border-radius: 50%;
-  background: var(--paper);
-  box-shadow: 0 0 10px var(--signal), 0 0 22px var(--signal);
-  opacity: 0;
-}
-.tl.is-in .tl-playhead {
-  animation: tl-play 2.4s var(--ease-prop) 300ms both;
-}
-@keyframes tl-play {
-  0% {
-    left: 0;
-    opacity: 0;
-  }
-  8% {
-    opacity: 1;
-  }
-  88% {
-    opacity: 1;
-  }
-  100% {
-    left: var(--now);
-    opacity: 0;
-  }
-}
-.tl .tl-now-sphere {
-  opacity: 0;
-  scale: 0.3;
-  transition: opacity 700ms var(--ease-act) 2.4s, scale 900ms var(--ease-act) 2.4s;
-}
-.tl.is-in .tl-now-sphere {
-  opacity: 1;
-  scale: 1;
-}
-.tl .tl-item {
-  opacity: 0;
-  translate: -12px 0;
-  transition: opacity 500ms var(--ease-act), translate 500ms var(--ease-act), border-color 200ms;
-}
-.tl.is-in .tl-item {
-  opacity: 1;
-  translate: 0 0;
-}
-.role-panel {
-  animation: panel-in 650ms var(--ease-act) both;
-}
-.role-hl {
-  animation: panel-in 650ms var(--ease-act) both;
-}
-@keyframes panel-in {
-  from {
-    opacity: 0;
-    filter: blur(6px);
-    transform: translateX(14px);
-  }
-  to {
-    opacity: 1;
-    filter: none;
-    transform: none;
-  }
-}
-.no-js .tl .tl-axis,
-.no-js .tl .tl-bar-line {
-  transform: none;
-}
-.no-js .tl .tl-year,
-.no-js .tl .tl-bar-label,
-.no-js .tl .tl-item,
-.no-js .tl .tl-now-sphere {
-  opacity: 1;
-  translate: 0 0;
-  scale: 1;
-}
-
 /* ---------- Project spheres ---------- */
 /* ---------- Projects: hooks that burst open (see ProjectList.tsx) ---------- */
 .project-visual canvas {
@@ -1767,28 +1629,6 @@ html.sphere-cursor-on * {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .tl .tl-axis,
-  .tl .tl-bar-line {
-    transform: none;
-  }
-  .tl .tl-year,
-  .tl .tl-bar-label,
-  .tl .tl-item,
-  .tl .tl-now-sphere {
-    opacity: 1;
-    translate: 0 0;
-    scale: 1;
-  }
-  .tl-playhead,
-  .tl-bar-line.on::after {
-    display: none;
-  }
-  .role-panel,
-  .role-hl {
-    animation: none;
-  }
-}
 
 /* Dragging the hero sphere to rotate it. */
 html.sphere-dragging,
@@ -2502,5 +2342,296 @@ html.sphere-dragging * {
   .case-next,
   .archf-node {
     transition: none;
+  }
+}
+
+/* ---------- Experience: neural particle system with five glass cards (components/experience; §20) ---------- */
+.xp {
+  position: relative;
+  margin-top: 40px;
+}
+.xp-stage {
+  position: relative;
+  height: 62svh;
+  min-height: 340px;
+  max-height: 620px;
+}
+.xp-stage > div,
+.xp-stage canvas {
+  position: absolute !important;
+  inset: 0;
+}
+/* Without WebGL: the site's static network sphere, centred in the stage (the cards stay fully usable). */
+.xp-fallback .sphere-fallback {
+  left: 50%;
+  top: 50%;
+  width: min(72%, 62vh, 440px);
+}
+@media (min-width: 1100px) {
+  .xp-fallback .sphere-fallback {
+    top: 42%;
+    width: min(36vw, 52vh, 480px);
+  }
+}
+.xp-cards {
+  position: relative;
+  display: grid;
+  gap: 14px;
+  margin-top: 8px;
+}
+@media (min-width: 700px) {
+  .xp-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .xp-slot-5 {
+    grid-column: 1 / -1;
+  }
+}
+@media (min-width: 1100px) {
+  /* Cards orbit the sphere: the early career on the left, the middle years on the right, the present below. A grid,
+     not absolute positions, so tall cards (narrow desktops, long copy) grow the section instead of overlapping. */
+  .xp {
+    min-height: clamp(780px, 100svh, 940px);
+  }
+  .xp-stage {
+    position: absolute;
+    inset: 0;
+    height: auto;
+    max-height: none;
+  }
+  .xp-cards {
+    min-height: clamp(780px, 100svh, 940px);
+    margin: 0;
+    padding-top: 1.5%;
+    gap: 0;
+    grid-template-columns: min(310px, 24vw) minmax(0, 1fr) min(310px, 24vw);
+    grid-template-rows: auto minmax(48px, 1fr) auto 72px;
+    pointer-events: none;
+  }
+  .xp-slot {
+    pointer-events: auto;
+  }
+  .xp-slot-1 {
+    grid-area: 1 / 1;
+  }
+  .xp-slot-2 {
+    grid-area: 3 / 1;
+  }
+  .xp-slot-3 {
+    grid-area: 1 / 3;
+  }
+  .xp-slot-4 {
+    grid-area: 3 / 3;
+  }
+  .xp-slot-5 {
+    grid-area: 3 / 2 / 5 / 3;
+    align-self: end;
+    justify-self: center;
+    width: min(360px, 28vw);
+  }
+}
+.xp-stage.is-immersive {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  height: auto;
+  max-height: none;
+  pointer-events: none;
+}
+/* Grows with the card (the panel's clip), so the page stays visible around the card until the case study covers it. */
+.xp-backdrop {
+  background:
+    radial-gradient(70vmax 60vmax at 72% 45%, color-mix(in srgb, var(--signal) 8%, transparent), transparent 70%),
+    var(--ink);
+  transition: clip-path 700ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.xp-stage.is-closing .xp-backdrop {
+  transition-duration: 600ms;
+}
+.xp-card {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  padding: 18px 20px 16px;
+  border-radius: 20px;
+  text-decoration: none;
+  color: var(--paper);
+  transition:
+    transform 600ms var(--ease-act),
+    opacity 500ms var(--ease-act),
+    filter 500ms var(--ease-act),
+    box-shadow 400ms var(--ease-act);
+}
+/* The company's accent: a fine edge light and the glyph; the card brightens toward it on hover. */
+.xp-card::after {
+  background: radial-gradient(260px 160px at var(--mx, 20%) var(--my, 0%), color-mix(in srgb, var(--xp-a) 24%, transparent), transparent 70%);
+}
+/* Hover lifts the card and lights it from below in the company's colour (an offset, soft shadow, not a halo). */
+.xp-card:hover,
+.xp-card:focus-visible {
+  transform: translateY(-3px);
+  box-shadow:
+    var(--glass-shadow),
+    inset 0 1px 0 var(--glass-rim-top),
+    0 0 0 1px color-mix(in srgb, var(--xp-a) 45%, transparent),
+    0 24px 48px -22px color-mix(in srgb, var(--xp-a) 70%, transparent);
+}
+.xp-card:focus-visible {
+  outline: 2px solid var(--xp-a);
+  outline-offset: 3px;
+}
+.xp-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.xp-glyph {
+  color: var(--xp-a);
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--xp-a) 60%, transparent));
+}
+.xp-company {
+  font-weight: 500;
+  color: color-mix(in srgb, var(--xp-a) 80%, var(--paper));
+}
+:root[data-theme="light"] .xp-company {
+  color: color-mix(in srgb, var(--xp-a) 50%, #000);
+}
+.xp-title {
+  font: 400 21px/1.2 var(--font-display);
+}
+.xp-role {
+  font-size: 13.5px;
+  color: var(--paper-dim);
+}
+.xp-desc {
+  margin-top: 4px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--paper-dim);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.xp-tech {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.xp-tech .proj-chip {
+  padding: 3px 9px;
+  font-size: 11px;
+}
+.xp-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  color: color-mix(in srgb, var(--xp-a) 75%, var(--paper));
+}
+:root[data-theme="light"] .xp-open {
+  color: color-mix(in srgb, var(--xp-a) 50%, #000);
+}
+.xp[data-selected] .xp-card:not(.is-selected) {
+  opacity: 0.22;
+  transform: scale(0.94);
+  filter: blur(2px);
+}
+.xp-card.is-selected {
+  box-shadow:
+    var(--glass-shadow),
+    inset 0 1px 0 var(--glass-rim-top),
+    0 0 0 1px var(--xp-a),
+    0 30px 60px -24px var(--xp-a);
+}
+
+/* The expanded case study: a clip-path grows from the card to the viewport; the formation stays visible beside the
+   reading column (behind it, dimmed, on narrow screens). */
+html.xp-open {
+  overflow: hidden;
+}
+html.xp-open .site-header {
+  opacity: 0;
+  pointer-events: none;
+}
+html.xp-open .lattice-layer {
+  opacity: 0 !important;
+  transition: opacity 600ms;
+}
+.xp-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  --xp-band: min(36vh, 340px); /* narrow screens: the formation's band above the title (measureOpen) */
+}
+.xp-panel {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  transition: clip-path 700ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  background: color-mix(in srgb, var(--ink) 72%, transparent);
+}
+@media (max-width: 1199px) {
+  .xp-panel:not(.is-scrolled) {
+    background: linear-gradient(180deg, transparent 0, transparent calc(var(--xp-band) + 40px), color-mix(in srgb, var(--ink) 72%, transparent) calc(var(--xp-band) + 120px));
+  }
+  .xp-content > header {
+    padding-top: calc(var(--xp-band) + 16px);
+  }
+}
+@media (min-width: 1200px) {
+  /* The reading column; the formation lives in the space to its right (ExperienceUniverse measureOpen). */
+  .xp-panel {
+    background: linear-gradient(90deg, color-mix(in srgb, var(--ink) 94%, transparent) 0%, color-mix(in srgb, var(--ink) 88%, transparent) 46%, color-mix(in srgb, var(--ink) 30%, transparent) 62%, transparent 80%);
+  }
+  .xp-content {
+    max-width: min(880px, 60vw);
+  }
+}
+.xp-panel.is-closing {
+  transition-duration: 600ms;
+}
+.xp-bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px clamp(16px, 4vw, 48px);
+}
+.xp-bar .btn[disabled] {
+  opacity: 0.35;
+}
+.xp-content {
+  opacity: 0;
+  transform: translateY(18px);
+  transition:
+    opacity 500ms var(--ease-act) 220ms,
+    transform 700ms var(--ease-act) 220ms;
+}
+.xp-panel.is-open .xp-content {
+  opacity: 1;
+  transform: none;
+}
+.xp-panel.is-closing .xp-content {
+  opacity: 0;
+  transition-delay: 0ms;
+  transition-duration: 200ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .xp-card,
+  .xp-panel,
+  .xp-content {
+    transition: none;
+  }
+  .xp[data-selected] .xp-card:not(.is-selected) {
+    transform: none;
+    filter: none;
   }
 }

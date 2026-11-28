@@ -47,6 +47,8 @@ export type CaseStudy = {
   cloud: string;
   /** One line for the hero, under the title. */
   lead: string;
+  /** The Experience card: its title and the key technologies it shows. */
+  card: { title: string; tech: string[] };
   scene: SceneId;
   palette: { name: string; a: string; b: string };
   overview: string[];
@@ -80,6 +82,7 @@ export const caseStudies: CaseStudy[] = [
     focus: "Generative AI, Agentic AI, RAG, multi-cloud AI",
     cloud: "Google Cloud Platform & AWS",
     lead: "Turning distributed healthcare knowledge into grounded, source-attributed answers and controlled AI-assisted workflows across GCP and AWS.",
+    card: { title: "Enterprise Agentic Intelligence", tech: ["LangGraph", "Vertex AI", "Amazon Bedrock", "ChromaDB"] },
     scene: "neural",
     palette: { name: "violet and cyan", a: "#9d7bff", b: "#46e3ff" },
     overview: [
@@ -176,6 +179,7 @@ export const caseStudies: CaseStudy[] = [
     focus: "Fraud detection, machine learning, RAG, MLOps",
     cloud: "AWS",
     lead: "Scoring transaction risk within processing time limits, and giving analysts document intelligence to investigate what the models flag.",
+    card: { title: "Financial AI and Risk Intelligence", tech: ["XGBoost", "SageMaker", "Amazon Bedrock", "Kafka"] },
     scene: "risk",
     palette: { name: "amber and electric blue", a: "#ffb547", b: "#3d8bff" },
     overview: [
@@ -272,6 +276,7 @@ export const caseStudies: CaseStudy[] = [
     focus: "Data engineering, APIs, distributed systems",
     cloud: "Microsoft Azure",
     lead: "Consolidating county operational data into validated, application-ready services behind governed, secure APIs.",
+    card: { title: "Cloud Data Intelligence", tech: ["Azure Databricks", "PySpark", "FastAPI", "AKS"] },
     scene: "cloud",
     palette: { name: "blue", a: "#4f8cff", b: "#7cc4ff" },
     overview: [
@@ -366,6 +371,7 @@ export const caseStudies: CaseStudy[] = [
     focus: "Forecasting, optimisation, predictive analytics",
     cloud: "AWS",
     lead: "Turning shipment history into package-volume forecasts and capacity scenarios that planners can use in every planning cycle.",
+    card: { title: "Predictive Logistics Intelligence", tech: ["Spark", "AWS Glue", "Redshift", "Time-series forecasting"] },
     scene: "logistics",
     palette: { name: "gold", a: "#f2c14e", b: "#ffe3a3" },
     overview: [
@@ -461,6 +467,7 @@ export const caseStudies: CaseStudy[] = [
     focus: "ETL, data analytics, statistical analysis, BI",
     cloud: "Microsoft Azure",
     lead: "Consolidating hospital operational data into validated datasets and consistent reporting that stakeholders could rely on.",
+    card: { title: "Healthcare Analytical Intelligence", tech: ["SQL Server", "Azure Data Factory", "Pandas", "Power BI"] },
     scene: "analytics",
     palette: { name: "teal", a: "#2dd4bf", b: "#8af3e3" },
     overview: [

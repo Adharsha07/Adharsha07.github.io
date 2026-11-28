@@ -104,12 +104,76 @@ test.describe("portfolio", () => {
     }
   });
 
-  test("timeline links to the role's case study", async ({ page }) => {
+  test("experience: five glass cards, each a real link to its case study, no metrics", async ({ page }) => {
     await page.goto("/");
-    const link = page.getByRole("link", { name: /Read the HCA Healthcare case study/ });
-    await expect(link).toHaveAttribute("href", /\/experience\/hca\/$/);
-    await page.goto("/");
+    await expect(page.locator(".xp-card")).toHaveCount(5);
+    for (const [slug, title] of [
+      ["apollo", "Healthcare Analytical Intelligence"],
+      ["ups", "Predictive Logistics Intelligence"],
+      ["la-county", "Cloud Data Intelligence"],
+      ["fiserv", "Financial AI and Risk Intelligence"],
+      ["hca", "Enterprise Agentic Intelligence"],
+    ]) {
+      await expect(page.getByRole("link", { name: new RegExp(title) })).toHaveAttribute("href", new RegExp(`/experience/${slug}/$`));
+    }
     expect(await page.locator("main").innerText()).not.toMatch(/\d\s?%/);
+  });
+
+  test("experience: a card opens its case study in place; previous/next, Escape, Back and history return", async ({ page }) => {
+    test.slow(); // three animated open/close cycles
+    await page.goto("/");
+    await page.getByRole("link", { name: /Enterprise Agentic Intelligence/ }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator("#xp-title")).toHaveText(/Enterprise Healthcare AI/);
+    await expect(page).toHaveURL(/#experience-hca$/);
+    await expect(dialog.getByRole("button", { name: "Back to Experience" })).toBeFocused();
+    // The full case study, in place: architecture labelled conceptual, demo labelled synthetic.
+    await expect(dialog.getByText(/Conceptual architecture/)).toBeAttached();
+    await expect(dialog.getByText(/synthetic data/).first()).toBeAttached();
+    await dialog.getByRole("button", { name: "Previous: Fiserv" }).click();
+    await expect(dialog.locator("#xp-title")).toHaveText(/Fraud Detection/);
+    await expect(page).toHaveURL(/#experience-fiserv$/);
+    await expect(dialog.getByRole("button", { name: "Next: HCA Healthcare" })).toBeVisible();
+    const text = await dialog.evaluate((d) => {
+      const c = d.cloneNode(true) as HTMLElement;
+      c.querySelectorAll(".demo").forEach((x) => x.remove());
+      return c.textContent ?? "";
+    });
+    expect(text).not.toMatch(/\d\s?%/);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(page).not.toHaveURL(/#experience-/);
+    await expect(page.getByRole("link", { name: /Financial AI and Risk Intelligence/ })).toBeFocused();
+    await expect(page.locator("#main")).not.toHaveAttribute("inert");
+    // The browser's back button closes it too.
+    await page.getByRole("link", { name: /Predictive Logistics Intelligence/ }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.goBack();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    // And the Back button.
+    await page.getByRole("link", { name: /Cloud Data Intelligence/ }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Back to Experience" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /Cloud Data Intelligence/ })).toBeFocused();
+  });
+
+  test("experience: a deep link opens the case study; reduced motion; no serious axe violations", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/#experience-ups");
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator("#xp-title")).toHaveText(/Predictive Logistics/);
+    for (const theme of ["dark", "light"]) {
+      await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+      const results = await new AxeBuilder({ page }).include(".xp-overlay").exclude(".react-flow__attribution").analyze();
+      const bad = results.violations
+        .filter((v) => v.impact === "serious" || v.impact === "critical")
+        .map((v) => `${theme}: ${v.id} → ${v.nodes.slice(0, 3).map((n) => n.target.join(" ")).join(" | ")}`);
+      expect(bad).toEqual([]);
+    }
+    await dialog.getByRole("button", { name: "Back to Experience" }).click();
+    await expect(dialog).toHaveCount(0);
   });
 
   test("case study accessibility: no serious or critical axe violations (dark and light)", async ({ page }) => {
@@ -143,17 +207,6 @@ test.describe("portfolio", () => {
     await page.waitForTimeout(800);
     const { sw, cw } = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
     expect(sw).toBeLessThanOrEqual(cw);
-  });
-
-  test("timeline: selecting a role shows its details", async ({ page }) => {
-    await page.goto("/");
-    const tab = page.getByRole("tab", { name: /Fiserv/ }).filter({ visible: true }).first();
-    await tab.click();
-    await expect(tab).toHaveAttribute("aria-selected", "true");
-    await expect(page.locator("#role-panel")).toContainText("AI/ML Developer");
-    // No percentages or performance metrics are published.
-    expect(await page.locator("#role-panel").innerText()).not.toMatch(/\d\s?%/);
-    await expect(page.locator("#role-panel").getByRole("link", { name: /Read the Fiserv case study/ })).toBeVisible();
   });
 
   test("agent run: fallbacks, human approval, completion", async ({ page }) => {

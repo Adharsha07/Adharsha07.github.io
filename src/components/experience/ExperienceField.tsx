@@ -1,0 +1,530 @@
+"use client";
+/* eslint-disable react-hooks/immutability, react-hooks/purity, react-hooks/refs -- The React Compiler rules cannot
+   tell that useFrame callbacks run once per animation frame, not during render. Buffers, uniforms and the group
+   transform are mutated there on purpose (the standard R3F pattern: no React state per frame); Math.random and
+   performance.now drive the animation; material refs are collected by ref callbacks and only read in useFrame. */
+
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { useEffect, useMemo, useRef } from "react";
+import * as THREE from "three";
+import type { CaseSlug } from "@/content/caseStudies";
+import { ACCENT, buildFormations, type FormationId } from "@/lib/experienceFormations";
+import { rng } from "@/lib/sphere";
+import type { Quality } from "@/lib/experienceQuality";
+
+/**
+ * The Experience section's persistent particle field (one WebGL canvas for the whole section). The same particles
+ * are the neural sphere and every company formation: a transition re-targets them, a spring drives the progress, and
+ * each particle travels on its own staggered schedule along a curved path. Connections of the old formation stretch
+ * and fade while the new ones form; energy pulses run along the connections. Nothing here sets React state per frame:
+ * the parent steers it through the mutable `FieldControl` object.
+ */
+
+/** A box in page pixels (document coordinates, so it stays put while the canvas itself moves or resizes). */
+export type Frame = { x: number; y: number; w: number; h: number; /** draw dimmed behind the text */ dim?: boolean };
+
+export type FieldControl = {
+  target: FormationId;
+  hover: CaseSlug | null;
+  /** Card centre in page pixels, for attraction and lighting. */
+  point: { x: number; y: number } | null;
+  /** Set to 1 on a click; decays in the frame loop. */
+  pulse: number;
+  /** The case study is open: the formation moves to `frameOpen` (beside the text, or dimmed behind it). */
+  immersive: boolean;
+  /** Where the formation sits: the space between the cards, and beside the open case study. */
+  frame: Frame | null;
+  frameOpen: Frame | null;
+  /** Index of the case-study section in view, for a subtle per-section response. */
+  section: number;
+  reduce: boolean;
+  /** Set by the field: asks for a frame when rendering on demand (reduced motion). */
+  wake?: () => void;
+};
+
+/** How each formation is presented: camera tilt, and either a slow spin (the sphere) or a gentle sway. */
+const VIEW: Record<FormationId, { rx: number; spin: number; sway: number }> = {
+  sphere: { rx: 0.28, spin: 0.09, sway: 0 },
+  hca: { rx: 0.26, spin: 0, sway: 0.55 },
+  fiserv: { rx: 0.5, spin: 0, sway: 0.45 },
+  "la-county": { rx: 0.3, spin: 0, sway: 0.5 },
+  ups: { rx: 0.6, spin: 0, sway: 0.4 },
+  apollo: { rx: 0.14, spin: 0, sway: 0.32 },
+};
+const HALF_H = 7 * Math.tan(THREE.MathUtils.degToRad(17.5)); // half the view height at z = 0 (camera z 7, fov 35)
+const MAX_PPU = 320; // largest formation unit, in CSS pixels
+
+const STAGGER = 0.35; // each particle starts at seed × STAGGER of the way through the progress
+const SPAN = 1 - STAGGER;
+const smooth = (a: number, b: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+const COMMON = /* glsl */ `
+  attribute vec3 aFrom;
+  attribute vec3 aTo;
+  attribute float aSeed;
+  uniform float uMix;
+  uniform float uTime;
+  uniform vec3 uAttract;
+  uniform float uAttractK;
+  float progress() { float s = aSeed * ${STAGGER.toFixed(2)}; return smoothstep(s, s + ${SPAN.toFixed(2)}, uMix); }
+  // Position mid-flight: interpolate, then swirl off the straight line so every particle travels a curve.
+  vec3 travel(float p) {
+    vec3 base = mix(aFrom, aTo, p);
+    float fly = sin(p * 3.14159);
+    base += vec3(sin(aSeed * 91.0 + uTime * 0.7), cos(aSeed * 53.0 + uTime * 0.6), sin(aSeed * 27.0 - uTime * 0.5)) * fly * 0.32;
+    return base;
+  }`;
+
+const pointVert = /* glsl */ `
+  ${COMMON}
+  attribute vec3 aColFrom;
+  attribute vec3 aColTo;
+  attribute vec3 aFlowFrom;
+  attribute vec3 aFlowTo;
+  attribute float aWaveFrom;
+  attribute float aWaveTo;
+  attribute float aSize;
+  uniform float uPR;
+  uniform float uSize;
+  uniform vec3 uTint;
+  uniform float uTintAmt;
+  uniform float uHot;
+  varying vec3 vCol;
+  varying float vAlpha;
+  void main() {
+    float p = progress();
+    vec3 pos = travel(p);
+    // Streams: slide back and forth along the formation's flow vector (routes, pipes, spokes).
+    pos += mix(aFlowFrom, aFlowTo, p) * (fract(uTime * 0.16 + aSeed * 7.13) - 0.5) * 2.0;
+    // Waves: demand and statistical surfaces ripple.
+    float wave = mix(aWaveFrom, aWaveTo, p);
+    pos.y += wave * sin(pos.x * 3.2 + pos.z * 2.1 + uTime * 1.3) * 0.09;
+    // Breathing.
+    pos += 0.012 * vec3(sin(uTime * 0.9 + aSeed * 40.0), cos(uTime * 0.8 + aSeed * 33.0), sin(uTime * 0.7 + aSeed * 21.0));
+    // Gravity toward the hovered or selected card.
+    vec3 d = uAttract - pos;
+    float near = exp(-dot(d, d) / 0.4);
+    pos += d * near * uAttractK;
+    vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+    gl_Position = projectionMatrix * mv;
+    float depth = clamp((mv.z + 8.6) / 3.2, 0.0, 1.0);
+    gl_PointSize = aSize * uSize * (0.55 + 0.65 * depth) * (1.0 + near * uAttractK * 3.0 + uHot * 0.25) * uPR * (9.0 / -mv.z);
+    vec3 col = mix(aColFrom, aColTo, p);
+    col = mix(col, uTint, uTintAmt);
+    vCol = col + near * uAttractK * 0.9;
+    vAlpha = 0.3 + 0.7 * depth;
+  }`;
+const pointFrag = /* glsl */ `
+  uniform float uAlpha;
+  uniform float uLight;
+  varying vec3 vCol;
+  varying float vAlpha;
+  void main() {
+    float d = length(gl_PointCoord - 0.5);
+    float core = smoothstep(0.22, 0.0, d);
+    float glow = pow(smoothstep(0.5, 0.0, d), 2.0) * 0.55;
+    vec3 c = mix(vCol, vCol * 0.45, uLight);
+    gl_FragColor = vec4(c, (core + glow) * vAlpha * uAlpha);
+  }`;
+
+const edgeVert = /* glsl */ `
+  ${COMMON}
+  attribute vec3 aCol;
+  varying vec3 vCol;
+  varying float vDepth;
+  void main() {
+    vec3 pos = travel(progress());
+    vec3 d = uAttract - pos;
+    pos += d * exp(-dot(d, d) / 0.4) * uAttractK;
+    vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+    vDepth = clamp((mv.z + 8.6) / 3.2, 0.0, 1.0);
+    vCol = aCol;
+    gl_Position = projectionMatrix * mv;
+  }`;
+const edgeFrag = /* glsl */ `
+  uniform float uEdge;
+  uniform float uLight;
+  varying vec3 vCol;
+  varying float vDepth;
+  void main() {
+    vec3 c = mix(vCol, vCol * 0.45, uLight);
+    gl_FragColor = vec4(c, (0.05 + 0.3 * vDepth * vDepth) * uEdge);
+  }`;
+
+const pulseVert = /* glsl */ `
+  attribute float aLife;
+  uniform float uPR;
+  varying float vLife;
+  void main() {
+    vLife = aLife;
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    gl_Position = projectionMatrix * mv;
+    gl_PointSize = 11.0 * uPR * (9.0 / -mv.z) * step(0.001, aLife);
+  }`;
+const pulseFrag = /* glsl */ `
+  uniform vec3 uColor;
+  uniform float uLight;
+  varying float vLife;
+  void main() {
+    float d = length(gl_PointCoord - 0.5);
+    float core = smoothstep(0.16, 0.0, d);
+    float glow = pow(smoothstep(0.5, 0.0, d), 2.0) * 0.7;
+    vec3 c = mix(mix(uColor, vec3(1.0), core * 0.7), uColor * 0.5, uLight);
+    gl_FragColor = vec4(c, (core + glow) * vLife);
+  }`;
+
+function Field({ control, quality, light }: { control: FieldControl; quality: Quality; light: boolean }) {
+  const camera = useThree((st) => st.camera);
+  const canvas = useThree((st) => st.gl.domElement);
+  const invalidate = useThree((st) => st.invalidate);
+  const group = useRef<THREE.Group>(null);
+  const forms = useMemo(() => buildFormations(quality.n, quality.m), [quality]);
+  const maxEdges = useMemo(() => Math.max(...Object.values(forms).map((f) => f.edges.length / 2)), [forms]);
+
+  const g = useMemo(() => {
+    const { n } = quality;
+    const sph = forms.sphere;
+    const r = rng(97);
+    const seed = Float32Array.from({ length: n }, () => r());
+    const sizeA = new Float32Array(n);
+    for (let i = 0; i < n; i++) sizeA[i] = i < quality.m ? 1 : 0.55;
+    const attr = (src: Float32Array, k: number) => new THREE.BufferAttribute(src.slice(), k);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", attr(sph.pos, 3));
+    geo.setAttribute("aFrom", attr(sph.pos, 3));
+    geo.setAttribute("aTo", attr(sph.pos, 3));
+    geo.setAttribute("aColFrom", attr(sph.col, 3));
+    geo.setAttribute("aColTo", attr(sph.col, 3));
+    geo.setAttribute("aFlowFrom", attr(sph.flow, 3));
+    geo.setAttribute("aFlowTo", attr(sph.flow, 3));
+    geo.setAttribute("aWaveFrom", attr(sph.wave, 1));
+    geo.setAttribute("aWaveTo", attr(sph.wave, 1));
+    geo.setAttribute("aSeed", new THREE.BufferAttribute(seed, 1));
+    geo.setAttribute("aSize", new THREE.BufferAttribute(sizeA, 1));
+    const edgeGeo = () => {
+      const eg = new THREE.BufferGeometry();
+      const v = maxEdges * 2;
+      eg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(v * 3), 3));
+      eg.setAttribute("aFrom", new THREE.BufferAttribute(new Float32Array(v * 3), 3));
+      eg.setAttribute("aTo", new THREE.BufferAttribute(new Float32Array(v * 3), 3));
+      eg.setAttribute("aCol", new THREE.BufferAttribute(new Float32Array(v * 3), 3));
+      eg.setAttribute("aSeed", new THREE.BufferAttribute(new Float32Array(v), 1));
+      eg.setDrawRange(0, 0);
+      return eg;
+    };
+    const P = quality.pulses;
+    const pulseGeo = new THREE.BufferGeometry();
+    pulseGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P * 3), 3));
+    pulseGeo.setAttribute("aLife", new THREE.BufferAttribute(new Float32Array(P), 1));
+    return { geo, edgeIn: edgeGeo(), edgeOut: edgeGeo(), pulseGeo, seed, pulses: Array.from({ length: P }, () => ({ e: -1, t: 0, dir: 1, speed: 1 })) };
+  }, [forms, quality, maxEdges]);
+
+  const u = useMemo(() => {
+    const shared = { uMix: { value: 1 }, uTime: { value: 0 }, uAttract: { value: new THREE.Vector3() }, uAttractK: { value: 0 }, uLight: { value: 0 } };
+    return {
+      points: { ...shared, uPR: { value: 1 }, uSize: { value: 3.1 }, uTint: { value: new THREE.Color("#46e3ff") }, uTintAmt: { value: 0 }, uHot: { value: 0 }, uAlpha: { value: 1 } },
+      edgeIn: { ...shared, uEdge: { value: 1 } },
+      edgeOut: { ...shared, uEdge: { value: 0 } },
+      pulse: { uPR: { value: 1 }, uColor: { value: new THREE.Color("#e6eeff") }, uLight: { value: 0 } },
+    };
+  }, []);
+
+  const mats = useRef<(THREE.ShaderMaterial | null)[]>([]);
+  const reg = (i: number) => (m: THREE.ShaderMaterial | null) => {
+    mats.current[i] = m;
+  };
+  const setAll = (name: string, val: number) => {
+    for (const m of mats.current) if (m?.uniforms[name]) m.uniforms[name].value = val;
+  };
+
+  const st = useRef({ current: "sphere" as FormationId, x: 1, v: 0, t0: 0, tint: 0, hot: 0, attractK: 0, rx: 0.28, ry: 0, cx: 0, cy: 0, ppu: 0, placed: false, alpha: 1, sec: 0, kick: 0 });
+  const tmp = useMemo(
+    () => ({ ray: new THREE.Raycaster(), ndc: new THREE.Vector2(), plane: new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), hit: new THREE.Vector3(), color: new THREE.Color(), base: new THREE.Color("#46e3ff"), white: new THREE.Color(1, 1, 1) }),
+    [],
+  );
+
+  /** Re-target every particle: the displayed state becomes "from", the next formation "to". */
+  const retarget = (next: FormationId) => {
+    const s = st.current;
+    const n = quality.n;
+    const A = g.geo.attributes;
+    const x = Math.min(1, Math.max(0, s.x));
+    const fromKeys = [
+      ["aFrom", "aTo", 3],
+      ["aColFrom", "aColTo", 3],
+      ["aFlowFrom", "aFlowTo", 3],
+      ["aWaveFrom", "aWaveTo", 1],
+    ] as const;
+    for (const [fk, tk, k] of fromKeys) {
+      const from = A[fk].array as Float32Array;
+      const to = A[tk].array as Float32Array;
+      for (let i = 0; i < n; i++) {
+        const p = smooth(g.seed[i] * STAGGER, g.seed[i] * STAGGER + SPAN, x);
+        for (let c = 0; c < k; c++) from[i * k + c] += (to[i * k + c] - from[i * k + c]) * p;
+      }
+    }
+    const F = forms[next];
+    (A.aTo.array as Float32Array).set(F.pos);
+    (A.aColTo.array as Float32Array).set(F.col);
+    (A.aFlowTo.array as Float32Array).set(F.flow);
+    (A.aWaveTo.array as Float32Array).set(F.wave);
+    for (const key of ["aFrom", "aTo", "aColFrom", "aColTo", "aFlowFrom", "aFlowTo", "aWaveFrom", "aWaveTo"]) A[key].needsUpdate = true;
+    // Connections: the old set fades out and the new set forms, both riding the same particle paths.
+    const fill = (geo: THREE.BufferGeometry, edges: Uint32Array) => {
+      const from = A.aFrom.array as Float32Array;
+      const to = A.aTo.array as Float32Array;
+      const col = F.col;
+      const ef = geo.attributes.aFrom.array as Float32Array;
+      const et = geo.attributes.aTo.array as Float32Array;
+      const ec = geo.attributes.aCol.array as Float32Array;
+      const es = geo.attributes.aSeed.array as Float32Array;
+      for (let e = 0; e < edges.length; e++) {
+        const i = edges[e];
+        ef.set(from.subarray(i * 3, i * 3 + 3), e * 3);
+        et.set(to.subarray(i * 3, i * 3 + 3), e * 3);
+        ec.set(col.subarray(i * 3, i * 3 + 3), e * 3);
+        es[e] = g.seed[i];
+      }
+      for (const key of ["aFrom", "aTo", "aCol", "aSeed"]) geo.attributes[key].needsUpdate = true;
+      geo.setDrawRange(0, edges.length);
+    };
+    fill(g.edgeOut, forms[s.current].edges);
+    fill(g.edgeIn, F.edges);
+    for (const p of g.pulses) p.e = -1;
+    s.current = next;
+    s.x = control.reduce ? 1 : 0;
+    s.v = 0;
+    invalidate();
+  };
+
+  useEffect(() => {
+    control.wake = invalidate;
+    return () => {
+      control.wake = undefined;
+    };
+  }, [control, invalidate]);
+
+  useEffect(() => {
+    // First fill of the connections (sphere → sphere).
+    retarget(control.target);
+    st.current.x = 1;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [g]);
+
+  useFrame((_, dtRaw) => {
+    const s = st.current;
+    const grp = group.current;
+    if (!grp) return;
+    const dt = Math.min(dtRaw, 1 / 30);
+    const now = performance.now() / 1000;
+    if (!s.t0) s.t0 = now;
+    const t = now - s.t0;
+    if (control.target !== s.current) retarget(control.target);
+
+    // Spring toward the target formation (slightly under-damped, so the arrival settles organically).
+    const K = 9;
+    const C = 2 * Math.sqrt(K) * 0.82;
+    if (control.reduce) s.x = 1;
+    else {
+      s.v += (K * (1 - s.x) - C * s.v) * dt;
+      s.x += s.v * dt;
+    }
+    const morphing = Math.abs(1 - s.x) > 0.002 || Math.abs(s.v) > 0.002;
+
+    // Reduced motion renders on demand: every eased value lands at once.
+    const snap = control.reduce;
+    const ease = (rate: number) => (snap ? 1 : Math.min(1, dt * rate));
+
+    // Hover: tint toward the company's accent (only on the sphere), heat up the connections.
+    const hovering = control.hover !== null;
+    s.tint += ((hovering && s.current === "sphere" ? 0.55 : 0) - s.tint) * ease(4);
+    s.hot += ((hovering ? 1 : 0) - s.hot) * ease(4);
+    if (control.hover) tmp.color.set(ACCENT[control.hover]);
+    control.pulse = Math.max(0, control.pulse - dt * 0.9);
+    const attractTarget = control.point && !snap ? (hovering ? 0.16 : 0) + control.pulse * 0.45 : 0;
+    s.attractK += (attractTarget - s.attractK) * ease(5);
+
+    // Placement, in page pixels: the space between the cards; beside the open case study (or dimmed behind it on
+    // narrow screens). Because the state is in page pixels, the canvas can switch between its in-section box and the
+    // full viewport without the formation jumping.
+    const r = canvas.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return;
+    const left = r.left + window.scrollX;
+    const top = r.top + window.scrollY;
+    const wpp = (2 * HALF_H) / r.height; // world units per CSS pixel at z = 0
+    const view = VIEW[s.current];
+    const fr = (control.immersive ? control.frameOpen : control.frame) ?? { x: left + 16, y: top + 16, w: r.width - 32, h: r.height - 32 };
+    const [ex, ey] = forms[s.current].ext;
+    // A sphere's outline is its radius from any side; other shapes tilt toward the camera, and keep a margin for
+    // the sway, the streams and perspective.
+    const sph = s.current === "sphere";
+    const eyP = sph ? ex : ey * Math.cos(view.rx) + ex * Math.sin(view.rx);
+    const ppuT = Math.max(20, Math.min(fr.w / 2 / ex, fr.h / 2 / eyP, MAX_PPU) * (sph ? 1 : 0.9));
+    const tx = fr.x + fr.w / 2;
+    const ty = fr.y + fr.h / 2;
+    if (!s.placed) Object.assign(s, { cx: tx, cy: ty, ppu: ppuT, placed: true });
+    s.cx += (tx - s.cx) * ease(2.6);
+    s.cy += (ty - s.cy) * ease(2.6);
+    s.ppu += (ppuT - s.ppu) * ease(2.6);
+    s.alpha += ((control.immersive && fr.dim ? 0.42 : 1) - s.alpha) * ease(3);
+
+    // Orientation: the sphere spins; a company formation sways around its best view. A new case-study section in
+    // view turns it a little and sends a burst of pulses through it.
+    const sec = control.immersive ? control.section : 0;
+    if (sec !== s.sec) {
+      s.sec = sec;
+      s.kick = 1;
+    }
+    s.kick = Math.max(0, s.kick - dt * 0.8);
+    let pnx = 0;
+    let pny = 0;
+    if (control.point) {
+      pnx = ((control.point.x - left) / r.width) * 2 - 1;
+      pny = -(((control.point.y - top) / r.height) * 2 - 1);
+    }
+    const px = hovering ? pnx : 0;
+    const py = hovering ? pny : 0;
+    if (view.spin) {
+      if (!snap) s.ry += dt * view.spin;
+    } else {
+      const goal = (snap ? 0 : view.sway * Math.sin(t * 0.13)) + (sec ? 0.22 * Math.sin(sec * 1.7) : 0);
+      const turn = Math.round((s.ry - goal) / (Math.PI * 2)) * Math.PI * 2;
+      s.ry += (goal + turn - s.ry) * ease(1.1);
+    }
+    s.rx += (view.rx + (sec ? 0.05 * Math.sin(sec * 1.3) : 0) - py * 0.15 - s.rx) * ease(2);
+    grp.position.set((s.cx - left - r.width / 2) * wpp, -(s.cy - top - r.height / 2) * wpp, 0);
+    grp.scale.setScalar(s.ppu * wpp);
+    grp.rotation.set(s.rx, s.ry + px * 0.2, 0);
+    grp.updateMatrixWorld();
+
+    // Attraction point: the card centre projected onto the formation's plane, in the group's own space.
+    if (control.point) {
+      tmp.ray.setFromCamera(tmp.ndc.set(pnx, pny), camera);
+      if (tmp.ray.ray.intersectPlane(tmp.plane, tmp.hit)) {
+        grp.worldToLocal(tmp.hit);
+        tmp.hit.clampLength(0, 1.6);
+      }
+    }
+
+    for (const m of mats.current) {
+      if (!m) continue;
+      const un = m.uniforms;
+      if (un.uMix) un.uMix.value = s.x;
+      if (un.uTime && !snap) un.uTime.value = t;
+      if (un.uAttract && control.point) (un.uAttract.value as THREE.Vector3).copy(tmp.hit);
+      if (un.uAttractK) un.uAttractK.value = s.attractK;
+      if (un.uLight) un.uLight.value = light ? 1 : 0;
+    }
+    const pm = mats.current[0];
+    if (pm) {
+      (pm.uniforms.uTint.value as THREE.Color).copy(hovering ? tmp.color : tmp.base);
+      pm.uniforms.uTintAmt.value = s.tint;
+      pm.uniforms.uHot.value = s.hot;
+      pm.uniforms.uAlpha.value = s.alpha;
+    }
+    const x = Math.min(1, Math.max(0, s.x));
+    if (mats.current[1]) mats.current[1].uniforms.uEdge.value = ((s.current === "sphere" ? 0.8 : 0.6) + 0.6 * s.hot) * x * x * s.alpha;
+    if (mats.current[2]) mats.current[2].uniforms.uEdge.value = 0.55 * (1 - x) * (1 - x) * s.alpha;
+    // Pulses take the company's accent inside a formation, the hovered card's on the sphere.
+    if (mats.current[3]) {
+      const pc = mats.current[3].uniforms.uColor.value as THREE.Color;
+      if (s.current !== "sphere") pc.set(ACCENT[s.current]);
+      else pc.copy(hovering ? tmp.color : tmp.base);
+      pc.lerp(tmp.white, 0.25);
+    }
+
+    // Energy pulses along the formation's connections: steady when idle, busier on hover and through a morph.
+    const edges = forms[s.current].edges;
+    const E = edges.length / 2;
+    const to = g.geo.attributes.aTo.array as Float32Array;
+    const from = g.geo.attributes.aFrom.array as Float32Array;
+    const rate = snap ? 0 : 3 + s.hot * 14 + s.kick * 18 + (morphing ? 26 * Math.sin(Math.PI * x) : 0);
+    if (E > 0 && Math.random() < dt * rate) {
+      const slot = g.pulses.find((p) => p.e < 0);
+      if (slot) Object.assign(slot, { e: Math.floor(Math.random() * E), t: 0, dir: Math.random() < 0.5 ? 1 : -1, speed: 0.8 + Math.random() * 0.9 });
+    }
+    const pp = g.pulseGeo.attributes.position.array as Float32Array;
+    const pl = g.pulseGeo.attributes.aLife.array as Float32Array;
+    g.pulses.forEach((p, k) => {
+      if (p.e < 0) {
+        pl[k] = 0;
+        return;
+      }
+      p.t += dt * 1.4 * p.speed;
+      if (p.t >= 1) {
+        p.e = -1;
+        pl[k] = 0;
+        return;
+      }
+      const a = edges[p.e * 2 + (p.dir > 0 ? 0 : 1)];
+      const b = edges[p.e * 2 + (p.dir > 0 ? 1 : 0)];
+      for (let c = 0; c < 3; c++) {
+        const pa = from[a * 3 + c] + (to[a * 3 + c] - from[a * 3 + c]) * x;
+        const pb = from[b * 3 + c] + (to[b * 3 + c] - from[b * 3 + c]) * x;
+        pp[k * 3 + c] = pa + (pb - pa) * p.t;
+      }
+      pl[k] = Math.sin(p.t * Math.PI) * s.alpha;
+    });
+    g.pulseGeo.attributes.position.needsUpdate = true;
+    g.pulseGeo.attributes.aLife.needsUpdate = true;
+  });
+
+  const blending = light ? THREE.NormalBlending : THREE.AdditiveBlending;
+  return (
+    <group ref={group}>
+      <lineSegments geometry={g.edgeOut} frustumCulled={false}>
+        <shaderMaterial key={`o${light}`} ref={reg(2)} vertexShader={edgeVert} fragmentShader={edgeFrag} uniforms={u.edgeOut} transparent depthWrite={false} blending={blending} />
+      </lineSegments>
+      <lineSegments geometry={g.edgeIn} frustumCulled={false}>
+        <shaderMaterial key={`i${light}`} ref={reg(1)} vertexShader={edgeVert} fragmentShader={edgeFrag} uniforms={u.edgeIn} transparent depthWrite={false} blending={blending} />
+      </lineSegments>
+      <points geometry={g.geo} frustumCulled={false}>
+        <shaderMaterial key={`p${light}`} ref={reg(0)} vertexShader={pointVert} fragmentShader={pointFrag} uniforms={u.points} transparent depthWrite={false} blending={blending} />
+      </points>
+      <points geometry={g.pulseGeo} frustumCulled={false}>
+        <shaderMaterial key={`u${light}`} ref={reg(3)} vertexShader={pulseVert} fragmentShader={pulseFrag} uniforms={u.pulse} transparent depthWrite={false} blending={blending} />
+      </points>
+      <PixelRatio set={(v) => setAll("uPR", v)} />
+    </group>
+  );
+}
+
+/** Keeps the point-size pixel ratio in step with the renderer's (it drops to 1 if frames run long). */
+function PixelRatio({ set }: { set: (v: number) => void }) {
+  const { gl, setDpr } = useThree();
+  const st = useRef({ frames: 0, slow: 0, lowered: false });
+  useFrame((_, dt) => {
+    set(gl.getPixelRatio());
+    const s = st.current;
+    if (s.lowered) return;
+    s.frames++;
+    if (dt > 1 / 40) s.slow++;
+    if (s.frames > 150) {
+      if (s.slow > 90) {
+        setDpr(1);
+        s.lowered = true;
+      }
+      s.frames = 0;
+      s.slow = 0;
+    }
+  });
+  return null;
+}
+
+export default function ExperienceField({ control, quality, active, light, onReady }: { control: FieldControl; quality: Quality; active: boolean; light: boolean; onReady?: () => void }) {
+  return (
+    <Canvas
+      dpr={[1, quality.dpr]}
+      camera={{ fov: 35, near: 0.1, far: 100, position: [0, 0, 7] }}
+      gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
+      frameloop={active ? (control.reduce ? "demand" : "always") : "never"}
+      onCreated={() => onReady?.()}
+      aria-hidden
+    >
+      <Field control={control} quality={quality} light={light} />
+    </Canvas>
+  );
+}
