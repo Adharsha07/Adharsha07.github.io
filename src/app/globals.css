@@ -2565,7 +2565,6 @@ html.xp-open .lattice-layer {
   position: fixed;
   inset: 0;
   z-index: 60;
-  --xp-band: min(36vh, 340px); /* narrow screens: the formation's band above the title (measureOpen) */
 }
 .xp-panel {
   position: absolute;
@@ -2576,12 +2575,14 @@ html.xp-open .lattice-layer {
   background: color-mix(in srgb, var(--ink) 72%, transparent);
 }
 @media (max-width: 1199px) {
+  /* Before reading starts, the formation sits above the hero text (measureOpen), so nothing needs dimming. */
   .xp-panel:not(.is-scrolled) {
-    background: linear-gradient(180deg, transparent 0, transparent calc(var(--xp-band) + 40px), color-mix(in srgb, var(--ink) 72%, transparent) calc(var(--xp-band) + 120px));
+    background: transparent;
   }
-  .xp-content > header {
-    padding-top: calc(var(--xp-band) + 16px);
-  }
+}
+/* The case study's own hero, sized to the space under the bar. */
+.xp-content .case-hero {
+  min-height: min(calc(100svh - 64px), 980px);
 }
 @media (min-width: 1200px) {
   /* The reading column; the formation lives in the space to its right (ExperienceUniverse measureOpen). */
@@ -2594,6 +2595,26 @@ html.xp-open .lattice-layer {
 }
 .xp-panel.is-closing {
   transition-duration: 600ms;
+}
+/* Names of a formation's parts (HCA's agents), placed by the field over the canvas while a case study is open. */
+.xp-anchors {
+  pointer-events: none;
+}
+.xp-anchor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--paper) 16%, transparent);
+  background: color-mix(in srgb, var(--ink) 62%, transparent);
+  font: 500 10.5px/1.4 var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--paper-dim);
+  will-change: transform, opacity;
 }
 .xp-bar {
   position: sticky;

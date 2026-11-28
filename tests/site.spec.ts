@@ -126,15 +126,17 @@ test.describe("portfolio", () => {
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
     await expect(dialog.locator("#xp-title")).toHaveText(/Enterprise Healthcare AI/);
-    await expect(page).toHaveURL(/#experience-hca$/);
+    // The page's own address, numbering and order: HCA is case study 01, newest first.
+    await expect(page).toHaveURL(/\/experience\/hca\/$/);
+    await expect(dialog.locator(".case-hero .t-label").first()).toHaveText("01 / 05 · HCA Healthcare");
     await expect(dialog.getByRole("button", { name: "Back to Experience" })).toBeFocused();
     // The full case study, in place: architecture labelled conceptual, demo labelled synthetic.
     await expect(dialog.getByText(/Conceptual architecture/)).toBeAttached();
     await expect(dialog.getByText(/synthetic data/).first()).toBeAttached();
-    await dialog.getByRole("button", { name: "Previous: Fiserv" }).click();
+    await dialog.getByRole("button", { name: "Next: Fiserv" }).click();
     await expect(dialog.locator("#xp-title")).toHaveText(/Fraud Detection/);
-    await expect(page).toHaveURL(/#experience-fiserv$/);
-    await expect(dialog.getByRole("button", { name: "Next: HCA Healthcare" })).toBeVisible();
+    await expect(page).toHaveURL(/\/experience\/fiserv\/$/);
+    await expect(dialog.getByRole("button", { name: "Previous: HCA Healthcare" })).toBeVisible();
     const text = await dialog.evaluate((d) => {
       const c = d.cloneNode(true) as HTMLElement;
       c.querySelectorAll(".demo").forEach((x) => x.remove());
@@ -143,7 +145,7 @@ test.describe("portfolio", () => {
     expect(text).not.toMatch(/\d\s?%/);
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
-    await expect(page).not.toHaveURL(/#experience-/);
+    await expect(page).not.toHaveURL(/experience/);
     await expect(page.getByRole("link", { name: /Financial AI and Risk Intelligence/ })).toBeFocused();
     await expect(page.locator("#main")).not.toHaveAttribute("inert");
     // The browser's back button closes it too.
@@ -156,6 +158,44 @@ test.describe("portfolio", () => {
     await page.getByRole("dialog").getByRole("button", { name: "Back to Experience" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByRole("link", { name: /Cloud Data Intelligence/ })).toBeFocused();
+  });
+
+  test("experience: the opened case study scrolls with the mouse wheel", async ({ page }, info) => {
+    test.skip(info.project.name === "mobile", "touch devices scroll by touch");
+    await page.goto("/");
+    await page.getByRole("link", { name: /Enterprise Agentic Intelligence/ }).click();
+    const panel = page.locator(".xp-panel");
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.waitForTimeout(900);
+    const box = await panel.boundingBox();
+    await page.mouse.move(box!.x + 200, box!.y + box!.height / 2);
+    for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 500);
+    await expect.poll(() => panel.evaluate((el) => el.scrollTop)).toBeGreaterThan(1000);
+    // A case-study section, not the title screen, is now what is on screen.
+    const sectionOnScreen = await page.evaluate(() =>
+      [...document.querySelectorAll(".xp-overlay [data-case-section]")].some((e) => {
+        const r = e.getBoundingClientRect();
+        return r.bottom > 0 && r.top < innerHeight;
+      }),
+    );
+    expect(sectionOnScreen).toBe(true);
+  });
+
+  test("experience: the case study opened in place is the same as its page", async ({ page }) => {
+    const read = (root: string) =>
+      page.evaluate((sel) => {
+        const r = document.querySelector(sel)!;
+        const txt = (q: string) => [...r.querySelectorAll(q)].map((e) => (e.textContent ?? "").replace(/\s+/g, " ").trim());
+        return { label: txt(".case-hero .t-label"), meta: txt(".case-meta dt, .case-meta dd"), sections: [...r.querySelectorAll("[data-case-section]")].map((e) => e.id), nav: txt('nav[aria-label="Case studies"] .case-next'), footer: txt('nav[aria-label="Case studies"] footer') };
+      }, root);
+    await page.goto("/experience/hca/");
+    const onPage = await read("main");
+    await page.goto("/");
+    await page.getByRole("link", { name: /Enterprise Agentic Intelligence/ }).click();
+    await expect(page.getByRole("dialog").locator("[data-case-section]").first()).toBeAttached();
+    const inPlace = await read(".xp-overlay");
+    expect(inPlace).toEqual(onPage);
+    expect(onPage.sections.length).toBeGreaterThan(5);
   });
 
   test("experience: a deep link opens the case study; reduced motion; no serious axe violations", async ({ page }) => {
@@ -174,6 +214,7 @@ test.describe("portfolio", () => {
     }
     await dialog.getByRole("button", { name: "Back to Experience" }).click();
     await expect(dialog).toHaveCount(0);
+    await expect(page).not.toHaveURL(/experience/);
   });
 
   test("case study accessibility: no serious or critical axe violations (dark and light)", async ({ page }) => {

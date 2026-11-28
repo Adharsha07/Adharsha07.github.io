@@ -3,26 +3,31 @@
    (ExperienceField); event handlers write to it on purpose so hover, click and scroll never re-render the canvas. */
 
 import dynamic from "next/dynamic";
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import type { CaseTarget } from "@/components/case/CaseStudyView";
+import { scrollToSection } from "@/components/Chrome";
 import { ArrowLeft, ArrowRight } from "@/components/Icons";
 import SphereFallback from "@/components/SphereFallback";
 import { caseStudies, type CaseSlug, type CaseStudy } from "@/content/caseStudies";
+import { profile } from "@/content/profile";
 import { ACCENT } from "@/lib/experienceFormations";
 import { getGl, getQuality } from "@/lib/experienceQuality";
 import type { FieldControl } from "./ExperienceField";
 
 const ExperienceField = dynamic(() => import("./ExperienceField"), { ssr: false });
-// The case-study body (architecture, demos) loads on first hover or focus of a card, not with the home page.
-const loadBody = () => import("@/components/case/CaseBody");
-const CaseBody = dynamic(loadBody, { ssr: false, loading: () => <p className="wrap t-data py-16 text-paper-dim">Loading the case study…</p> });
+// The full case study (the same component as /experience/<slug>/) loads on first hover or focus of a card, not with
+// the home page.
+const loadView = () => import("@/components/case/CaseStudyView");
+const CaseStudyView = lazy(loadView);
 
 /**
  * Professional experience as one neural particle system with five liquid-glass cards around it.
  *
  * Hover a card: the sphere leans toward it, takes the company's accent and its connections run faster.
- * Click: the card lights up, the others recede, the particles are drawn to it and re-form into the company's
- * formation, and the card expands into the full case study (the same content as /experience/<slug>/). Inside, the
+ * Click: the card lights up, the others recede, the sphere bursts outward and its particles gather into the company's
+ * formation while the card expands into the full case study: the same component as /experience/<slug>/, and the
+ * address bar shows that page's address (so reloading or sharing opens the page). Inside, the
  * formation stays alive beside the text and responds to the section in view; previous/next morph straight from one
  * company to the next; Back (or Escape, or the browser's back button) reverses everything into the sphere.
  *
@@ -39,8 +44,12 @@ const years = (c: CaseStudy) => {
   return `${ys[0]} – ${/Present/i.test(c.dates) ? "now" : ys[1]}`;
 };
 const bySlug = (s: CaseSlug) => caseStudies.find((c) => c.slug === s)!;
-/** Position in the career, oldest first (the standalone pages number newest first). */
-const nth = (s: CaseSlug) => String(ORDER.indexOf(s) + 1).padStart(2, "0");
+const caseUrl = (s: CaseSlug) => `${BASE}/experience/${s}/`;
+/** The case study a URL points at: /experience/<slug>/ (in-place view) or #experience-<slug> (older deep links). */
+const slugAt = (loc: Location) => {
+  const m = loc.hash.match(/^#experience-([a-z-]+)$/) ?? loc.pathname.match(/\/experience\/([a-z-]+)\/?$/);
+  return m && ORDER.includes(m[1] as CaseSlug) ? (m[1] as CaseSlug) : null;
+};
 
 function Glyph({ slug }: { slug: CaseSlug }) {
   // A small mark per company that echoes its particle formation.
@@ -107,7 +116,7 @@ const subscribeTheme = (cb: () => void) => {
 };
 
 export default function ExperienceUniverse() {
-  const [control] = useState<FieldControl>(() => ({ target: "sphere", hover: null, point: null, pulse: 0, immersive: false, frame: null, frameOpen: null, section: 0, reduce: false }));
+  const [control] = useState<FieldControl>(() => ({ target: "sphere", hover: null, point: null, pulse: 0, burst: 0, immersive: false, frame: null, frameOpen: null, section: 0, reduce: false }));
   const root = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const cards = useRef<Partial<Record<CaseSlug, HTMLAnchorElement | null>>>({});
@@ -207,13 +216,15 @@ export default function ExperienceUniverse() {
     const x0 = window.scrollX;
     const y0 = window.scrollY;
     const col = Math.min(880, vw * 0.6); // .xp-content's width at this size (globals.css)
-    const band = Math.min(vh * 0.36, 340); // --xp-band (globals.css)
+    // Narrow screens: the free space above the hero's text (measured once the case study has rendered).
+    const heroText = panel.current?.querySelector(".case-hero .wrap > :first-child");
+    const textTop = heroText ? heroText.getBoundingClientRect().top + (panel.current?.scrollTop ?? 0) : 80 + vh * 0.32;
     control.frameOpen =
       vw >= 1200
         ? { x: x0 + col + 24, y: y0 + 96, w: vw - col - 64, h: vh - 128 }
         : scrolledRef.current
           ? { x: x0 + 16, y: y0 + 80, w: vw - 32, h: vh - 96, dim: true }
-          : { x: x0 + 16, y: y0 + 76, w: vw - 32, h: band * 0.9 };
+          : { x: x0 + 16, y: y0 + 76, w: vw - 32, h: Math.max(140, textTop - 96) };
     control.wake?.();
   };
 
@@ -226,7 +237,7 @@ export default function ExperienceUniverse() {
   };
 
   const hover = (slug: CaseSlug | null) => {
-    if (slug) void loadBody();
+    if (slug) void loadView();
     if (selected) return;
     control.hover = slug;
     control.point = slug ? centreOf(slug) : null;
@@ -244,6 +255,18 @@ export default function ExperienceUniverse() {
     }
   };
 
+  const homeTitle = useRef("");
+  const showTitle = (slug: CaseSlug | null) => {
+    if (slug) {
+      if (!homeTitle.current) homeTitle.current = document.title;
+      const cs = bySlug(slug);
+      document.title = `${cs.company}: ${cs.title} · ${profile.name}`;
+    } else if (homeTitle.current) {
+      document.title = homeTitle.current;
+      homeTitle.current = "";
+    }
+  };
+
   const openCase = (slug: CaseSlug, opts: { push?: boolean } = {}) => {
       timers.current.forEach(clearTimeout);
       timers.current = [];
@@ -254,6 +277,8 @@ export default function ExperienceUniverse() {
       control.hover = slug;
       control.point = centreOf(slug);
       control.pulse = 1;
+      control.burst = 1; // the sphere bursts outward; the particles gather into the formation as it decays
+      void loadView();
       control.wake?.();
       const go = () => {
         control.target = slug;
@@ -269,9 +294,10 @@ export default function ExperienceUniverse() {
           control.section = 0;
           lockPage(true);
           if (opts.push !== false) {
-            history.pushState({ xp: slug }, "", `#experience-${slug}`);
+            history.pushState({ xp: slug }, "", caseUrl(slug));
             pushed.current = true;
           }
+          showTitle(slug);
           later(fast ? 0 : 40, () => setPhase("open"));
         });
       };
@@ -279,8 +305,8 @@ export default function ExperienceUniverse() {
       else later(160, go);
   };
 
-  const closeCase = (opts: { fromPop?: boolean } = {}) => {
-      if (!open) return;
+  const closeCase = (opts: { fromPop?: boolean; then?: () => void } = {}) => {
+      if (!open || phase === "closing") return;
       const slug = open;
       const fast = reduce();
       const card = cards.current[slug];
@@ -291,10 +317,12 @@ export default function ExperienceUniverse() {
       control.target = "sphere";
       control.section = 0;
       control.wake?.();
-      if (!opts.fromPop && pushed.current) {
-        pushed.current = false;
-        history.back();
+      if (!opts.fromPop) {
+        if (pushed.current) history.back();
+        else if (slugAt(location)) history.replaceState(null, "", `${BASE}/`); // opened from a deep link
       }
+      pushed.current = false;
+      showTitle(null);
       later(fast ? 0 : 620, () => {
         setOpen(null);
         setPhase("idle");
@@ -302,7 +330,8 @@ export default function ExperienceUniverse() {
         control.hover = null;
         control.point = null;
         lockPage(false);
-        card?.focus({ preventScroll: true });
+        if (opts.then) opts.then();
+        else card?.focus({ preventScroll: true });
       });
   };
 
@@ -313,8 +342,10 @@ export default function ExperienceUniverse() {
     control.hover = slug;
     control.section = 0;
     control.pulse = 1;
+    control.burst = 0.55;
     control.wake?.();
-    history.replaceState({ xp: slug }, "", `#experience-${slug}`);
+    history.replaceState({ xp: slug }, "", caseUrl(slug));
+    showTitle(slug);
     panel.current?.scrollTo({ top: 0 });
     back.current?.focus({ preventScroll: true });
   };
@@ -327,13 +358,8 @@ export default function ExperienceUniverse() {
 
   // Deep links (#experience-<slug>) and the browser's back/forward buttons.
   useEffect(() => {
-    const fromHash = () => {
-      const m = location.hash.match(/^#experience-([a-z-]+)$/);
-      const slug = m && ORDER.includes(m[1] as CaseSlug) ? (m[1] as CaseSlug) : null;
-      return slug;
-    };
     const onPop = () => {
-      const slug = fromHash();
+      const slug = slugAt(location);
       const { open: cur, openCase: o, closeCase: cl, switchCase: sw } = api.current;
       if (slug && slug !== cur) {
         pushed.current = false;
@@ -342,7 +368,7 @@ export default function ExperienceUniverse() {
       } else if (!slug && cur) cl({ fromPop: true });
     };
     window.addEventListener("popstate", onPop);
-    const initial = fromHash();
+    const initial = slugAt(location);
     let t: ReturnType<typeof setTimeout> | undefined;
     if (initial) {
       root.current?.scrollIntoView({ block: "center" });
@@ -378,6 +404,26 @@ export default function ExperienceUniverse() {
     };
   }, [open, phase, control]);
 
+  // Narrow screens place the formation above the hero text, so measure again once the case study has rendered.
+  useEffect(() => {
+    if (!open) return;
+    let tries = 0;
+    let raf = 0;
+    const tick = () => {
+      if (panel.current?.querySelector(".case-hero [aria-label='Breadcrumb']") || ++tries > 90) api.current.measureOpen();
+      else raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [open, phase]);
+
+  /** Links inside the case study: another case switches in place; Experience closes; projects closes and scrolls on. */
+  const onGo = (to: CaseTarget) => {
+    if (to === "experience") closeCase();
+    else if (to === "projects") closeCase({ then: () => scrollToSection("inference") });
+    else switchCase(to);
+  };
+
   const onCardClick = (e: React.MouseEvent<HTMLAnchorElement>, slug: CaseSlug) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return; // new tab etc. keeps the link
     e.preventDefault();
@@ -385,9 +431,10 @@ export default function ExperienceUniverse() {
   };
 
   const c = open ? bySlug(open) : null;
-  const idx = open ? ORDER.indexOf(open) : -1;
-  const prev = idx > 0 ? ORDER[idx - 1] : null;
-  const next = idx >= 0 && idx < ORDER.length - 1 ? ORDER[idx + 1] : null;
+  // Same order and numbering as the standalone pages: newest first.
+  const idx = c ? caseStudies.indexOf(c) : -1;
+  const prev = idx > 0 ? caseStudies[idx - 1] : null;
+  const next = idx >= 0 && idx < caseStudies.length - 1 ? caseStudies[idx + 1] : null;
   const expanded = phase === "open";
   const clip = from && !expanded ? `inset(${from.t}px ${from.r}px ${from.b}px ${from.l}px round 20px)` : "inset(0px 0px 0px 0px round 0px)";
 
@@ -397,6 +444,12 @@ export default function ExperienceUniverse() {
         {/* While a case study opens, an opaque backdrop grows with the card (same clip as the panel), under the canvas. */}
         {open && <div className="xp-backdrop" style={{ clipPath: clip }} />}
         {gl === "on" && near && quality && <ExperienceField control={control} quality={quality} active={active} light={light} />}
+        <div
+          className="xp-anchors"
+          ref={(el) => {
+            control.labelHost = el;
+          }}
+        />
         {gl === "off" && (
           <div className="xp-fallback">
             <SphereFallback />
@@ -454,63 +507,44 @@ export default function ExperienceUniverse() {
       {c &&
         createPortal(
           <div className={`xp-overlay case case-${c.slug}`} style={{ "--case-a": c.palette.a, "--case-b": c.palette.b } as React.CSSProperties} role="dialog" aria-modal="true" aria-labelledby="xp-title">
-            <div ref={panel} className={`xp-panel ${expanded ? "is-open" : ""} ${phase === "closing" ? "is-closing" : ""} ${scrolled ? "is-scrolled" : ""}`} style={{ clipPath: clip }} onScroll={onPanelScroll}>
+            <div ref={panel} className={`xp-panel ${expanded ? "is-open" : ""} ${phase === "closing" ? "is-closing" : ""} ${scrolled ? "is-scrolled" : ""}`}
+              style={{ clipPath: clip }}
+              onScroll={onPanelScroll}
+              // The page's smooth scroll (Lenis) is stopped while a case study is open and would swallow wheel events;
+              // this lets the panel scroll natively.
+              data-lenis-prevent
+            >
               <div className="xp-bar glass glass--bar">
                 <button ref={back} type="button" className="btn" onClick={() => closeCase()}>
                   <ArrowLeft /> Back to Experience
                 </button>
                 <span className="t-data hidden text-paper-dim sm:inline">
-                  {nth(c.slug)} / 0{ORDER.length} · {c.company}
+                  {c.index} / 0{caseStudies.length} · {c.company}
                 </span>
                 <span className="flex gap-2">
-                  <button type="button" className="btn" disabled={!prev} onClick={() => prev && switchCase(prev)} aria-label={prev ? `Previous: ${bySlug(prev).company}` : "No previous case study"}>
+                  <button type="button" className="btn" disabled={!prev} onClick={() => prev && switchCase(prev.slug)} aria-label={prev ? `Previous: ${prev.company}` : "No previous case study"}>
                     <ArrowLeft />
                   </button>
-                  <button type="button" className="btn" disabled={!next} onClick={() => next && switchCase(next)} aria-label={next ? `Next: ${bySlug(next).company}` : "No next case study"}>
+                  <button type="button" className="btn" disabled={!next} onClick={() => next && switchCase(next.slug)} aria-label={next ? `Next: ${next.company}` : "No next case study"}>
                     <ArrowRight />
                   </button>
                 </span>
               </div>
               <div key={c.slug} className="xp-content">
-                <header className="wrap pt-14 pb-6">
-                  <p className="t-label">
-                    <span className="case-accent-text">{nth(c.slug)}</span> · {c.company} · {years(c)}
-                  </p>
-                  <h2 id="xp-title" className="case-title mt-4">
-                    {c.title}
-                  </h2>
-                  <p className="t-lead mt-6 max-w-[52ch] text-paper-dim">{c.lead}</p>
-                  <dl className="case-meta glass mt-10">
-                    {[
-                      ["Role", c.role],
-                      ["Duration", c.dates],
-                      ["Industry", c.industry],
-                      ["Focus", c.focus],
-                      ["Cloud", c.cloud],
-                      ["Company", c.company],
-                    ].map(([k2, v]) => (
-                      <div key={k2}>
-                        <dt className="t-label">{k2}</dt>
-                        <dd className="mt-1.5">{v}</dd>
+                <Suspense
+                  fallback={
+                    <header className="case-hero">
+                      <div className="wrap">
+                        <h2 id="xp-title" className="case-title">
+                          {c.title}
+                        </h2>
+                        <p className="t-data mt-6 text-paper-dim">Loading the case study…</p>
                       </div>
-                    ))}
-                  </dl>
-                </header>
-                <CaseBody c={c} />
-                <nav aria-label="Case studies" className="wrap grid gap-4 pb-20 md:grid-cols-2">
-                  <button type="button" className="case-next glass text-left" onClick={() => (prev ? switchCase(prev) : closeCase())}>
-                    <span className="t-label inline-flex items-center gap-2">
-                      <ArrowLeft /> {prev ? `Previous · ${nth(prev)}` : "Back"}
-                    </span>
-                    <span className="t-heading mt-3 block">{prev ? bySlug(prev).company : "Experience"}</span>
-                  </button>
-                  <button type="button" className="case-next glass md:text-right" onClick={() => (next ? switchCase(next) : closeCase())}>
-                    <span className="t-label inline-flex items-center gap-2 md:justify-end">
-                      {next ? `Next · ${nth(next)}` : "Back"} <ArrowRight />
-                    </span>
-                    <span className="t-heading mt-3 block">{next ? bySlug(next).company : "Experience"}</span>
-                  </button>
-                </nav>
+                    </header>
+                  }
+                >
+                  <CaseStudyView c={c} inPlace onGo={onGo} />
+                </Suspense>
               </div>
             </div>
           </div>,

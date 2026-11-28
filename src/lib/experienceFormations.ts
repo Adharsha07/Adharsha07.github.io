@@ -10,7 +10,9 @@ import { buildSphere, rng } from "./sphere";
  * per formation instead of searched every frame.
  *
  * Per particle: position (pos), colour (col), a flow vector (shader streams the particle back and forth along it,
- * which reads as movement along routes, pipes and spokes) and a wave weight (shader ripples it vertically).
+ * which reads as movement along routes, pipes and spokes), an optional orbit (the shader turns the particle around a
+ * centre and axis, so context rings actually circle their agent) and a wave weight (shader ripples it vertically).
+ * Only dust orbits; neurons stay put so the precomputed connections and pulses always meet them.
  * Shapes fit roughly inside x ±1.3, y ±1, z ±1.
  */
 
@@ -19,13 +21,20 @@ export type Formation = {
   pos: Float32Array;
   col: Float32Array;
   flow: Float32Array;
-  wave: Float32Array;
+  /** Per particle: orbit centre xyz and angular speed (rad/s; 0 = no orbit). */
+  orbit: Float32Array;
+  /** Per particle: orbit axis xyz (unit) and, in w, the wave weight. */
+  axis: Float32Array;
   edges: Uint32Array;
+  /** Edge indices that pulses prefer (the paths requests or data take), so motion reads as a process. */
+  routes: Uint32Array;
+  /** Named points of the formation, labelled on screen while a case study is open. */
+  anchors: { label: string; p: V }[];
   /** Half-extents for framing: radius around the vertical axis (covers any yaw) and height, robust to outliers. */
   ext: [number, number];
 };
 
-type V = [number, number, number];
+export type V = [number, number, number];
 const hex = (h: string): V => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255];
 const mixc = (a: V, b: V, k: number): V => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 
@@ -51,8 +60,11 @@ class Builder {
   pos: Float32Array;
   col: Float32Array;
   flow: Float32Array;
-  wave: Float32Array;
+  orbit: Float32Array;
+  axis: Float32Array;
   edges: number[] = [];
+  routes: number[] = [];
+  anchors: { label: string; p: V }[] = [];
   i = 0;
   constructor(
     public n: number,
@@ -62,19 +74,30 @@ class Builder {
     this.pos = new Float32Array(n * 3);
     this.col = new Float32Array(n * 3);
     this.flow = new Float32Array(n * 3);
-    this.wave = new Float32Array(n);
+    this.orbit = new Float32Array(n * 4);
+    this.axis = new Float32Array(n * 4);
   }
   get full() {
     return this.i >= this.n;
   }
-  add(p: V, c: V, flow: V = [0, 0, 0], wave = 0) {
+  add(p: V, c: V, flow: V = [0, 0, 0], wave = 0, orb?: { c: V; axis: V; speed: number }) {
     if (this.i >= this.n) return -1;
     const k = this.i++;
     this.pos.set(p, k * 3);
     this.col.set(c, k * 3);
     this.flow.set(flow, k * 3);
-    this.wave[k] = wave;
+    this.axis[k * 4 + 3] = wave;
+    if (orb) {
+      const l = Math.hypot(...orb.axis) || 1;
+      this.orbit.set([orb.c[0], orb.c[1], orb.c[2], orb.speed], k * 4);
+      this.axis.set([orb.axis[0] / l, orb.axis[1] / l, orb.axis[2] / l], k * 4);
+    }
     return k;
+  }
+  /** A connection that pulses prefer. */
+  route(a: number, b: number) {
+    this.routes.push(this.edges.length / 2);
+    this.edges.push(a, b);
   }
   gauss() {
     return Math.sqrt(-2 * Math.log(this.r() + 1e-9)) * Math.cos(2 * Math.PI * this.r());
@@ -115,7 +138,17 @@ class Builder {
       ys.push(Math.abs(this.pos[k * 3 + 1]));
     }
     const q = (a: number[]) => a.sort((x, y) => x - y)[Math.floor(a.length * 0.995)];
-    return { pos: this.pos, col: this.col, flow: this.flow, wave: this.wave, edges: Uint32Array.from(this.edges), ext: [q(rs), q(ys)] };
+    return {
+      pos: this.pos,
+      col: this.col,
+      flow: this.flow,
+      orbit: this.orbit,
+      axis: this.axis,
+      edges: Uint32Array.from(this.edges),
+      routes: Uint32Array.from(this.routes),
+      anchors: this.anchors,
+      ext: [q(rs), q(ys)],
+    };
   }
 }
 
@@ -166,16 +199,24 @@ function sphere(n: number, m: number): Formation {
   return B.done();
 }
 
-/* HCA: an orchestration core with four agent clusters around it (retrieval-augmented generation, retrieval, LLM
-   reasoning, evaluation). Each agent is a shell of neurons with a bright core and an orbiting ring of context; spokes
-   carry requests between the core and the agents, and neighbouring agents are linked. */
+/* HCA: an orchestration core with four agent clusters around it: retrieval-augmented generation, retrieval, LLM
+   reasoning and evaluation. Each agent is a shell of neurons with a bright core and a ring of context that orbits it;
+   the core has a slower ring of its own. Requests run as pulses along the spokes between the core and each agent and
+   around the ring of agents; documents stream in from the edge of the field to the two retrieval agents. */
 function hca(n: number, m: number): Formation {
   const B = new Builder(n, m, rng(11));
   const agents: V[] = [
-    [-1.0, 0.36, 0.3],
-    [0.98, 0.42, -0.28],
-    [-0.74, -0.48, -0.5],
-    [0.82, -0.44, 0.48],
+    [-1.0, 0.36, 0.3], // retrieval-augmented generation
+    [0.98, 0.42, -0.28], // retrieval
+    [-0.74, -0.48, -0.5], // LLM reasoning
+    [0.82, -0.44, 0.48], // evaluation
+  ];
+  B.anchors = [
+    { label: "Orchestration", p: [0, -0.34, 0] },
+    { label: "RAG", p: [agents[0][0], agents[0][1] + 0.38, agents[0][2]] },
+    { label: "Retrieval", p: [agents[1][0], agents[1][1] + 0.38, agents[1][2]] },
+    { label: "LLM reasoning", p: [agents[2][0], agents[2][1] - 0.4, agents[2][2]] },
+    { label: "Evaluation", p: [agents[3][0], agents[3][1] - 0.4, agents[3][2]] },
   ];
   const normals: V[] = [
     [0.3, 1, 0.2],
@@ -183,9 +224,12 @@ function hca(n: number, m: number): Formation {
     [0.6, 0.8, -0.3],
     [-0.2, 1, -0.6],
   ];
+  const spin = [0.7, -0.6, 0.55, -0.75];
   const cols: V[] = [hex("#3d7bff"), hex("#46e3ff"), hex("#9d7bff"), hex("#6ea8ff")];
   const core = hex("#c2a4ff");
+  const doc = hex("#bfefff");
   const white: V = [1, 1, 1];
+  const origin: V = [0, 0, 0];
   const orchN = Math.floor(m * 0.24);
   const agentN = Math.floor((m - orchN) / agents.length);
   const og: number[] = [];
@@ -209,35 +253,41 @@ function hca(n: number, m: number): Formation {
   }
   B.knn(og, 2);
   groups.forEach((g) => B.knn(g, 2));
+  // Request paths: the core to each agent (through their facing neurons), and around the ring of agents.
   const link = (A: number[], C: number[], k: number) =>
     A.flatMap((a) => C.map((b) => ({ a, b, d: B.dist2(a, b) })))
       .sort((p, q) => p.d - q.d)
       .slice(0, k)
-      .forEach(({ a, b }) => B.edges.push(a, b));
+      .forEach(({ a, b }) => B.route(a, b));
   groups.forEach((g) => link(og, g, 3));
-  // Agents collaborate around the ring.
   const order = [0, 1, 3, 2];
   order.forEach((k, j) => link(groups[k], groups[order[(j + 1) % order.length]], 1));
 
   const D = n - m;
-  // Bright cores: each agent's and the orchestrator's.
-  for (let j = 0; j < D * 0.16; j++) {
+  // Bright cores, turning slowly: each agent's and the orchestrator's.
+  for (let j = 0; j < D * 0.14; j++) {
     const k = j % 4;
     const c = agents[k];
-    B.add([c[0] + B.gauss() * 0.055, c[1] + B.gauss() * 0.055, c[2] + B.gauss() * 0.055], mixc(cols[k], white, 0.25));
+    B.add([c[0] + B.gauss() * 0.055, c[1] + B.gauss() * 0.055, c[2] + B.gauss() * 0.055], mixc(cols[k], white, 0.25), [0, 0, 0], 0, { c, axis: normals[k], speed: spin[k] * 0.5 });
   }
-  for (let j = 0; j < D * 0.08; j++) B.add([B.gauss() * 0.07, B.gauss() * 0.07, B.gauss() * 0.07], mixc(core, white, 0.3));
-  // Context rings orbiting each agent, and a wider one around the orchestrator.
-  for (let j = 0; j < D * 0.2; j++) {
+  for (let j = 0; j < D * 0.07; j++) B.add([B.gauss() * 0.07, B.gauss() * 0.07, B.gauss() * 0.07], mixc(core, white, 0.3), [0, 0, 0], 0, { c: origin, axis: [0, 1, 0], speed: 0.4 });
+  // Context rings orbiting each agent (two radii each), and a wider, slower one around the orchestrator.
+  for (let j = 0; j < D * 0.22; j++) {
     const k = j % 5;
-    const c: V = k < 4 ? agents[k] : [0, 0, 0];
+    const c: V = k < 4 ? agents[k] : origin;
     const nv: V = k < 4 ? normals[k] : [0.25, 1, 0.15];
-    const { p, t } = ring(c, nv, (k < 4 ? 0.3 : 0.46) + B.gauss() * 0.012, B.r() * Math.PI * 2);
-    B.add([p[0] + B.gauss() * 0.008, p[1] + B.gauss() * 0.008, p[2] + B.gauss() * 0.008], (k < 4 ? cols[k] : core).map((x) => x * 0.75) as V, [t[0] * 0.06, t[1] * 0.06, t[2] * 0.06]);
+    const rad = k < 4 ? (j % 10 < 5 ? 0.29 : 0.36) : 0.46;
+    const { p } = ring(c, nv, rad + B.gauss() * 0.01, B.r() * Math.PI * 2);
+    const bright = 0.55 + B.r() * 0.35;
+    B.add([p[0] + B.gauss() * 0.006, p[1] + B.gauss() * 0.006, p[2] + B.gauss() * 0.006], (k < 4 ? cols[k] : core).map((x) => x * bright) as V, [0, 0, 0], 0, {
+      c,
+      axis: nv,
+      speed: k < 4 ? spin[k] * (rad > 0.3 ? 0.8 : 1.15) : 0.32,
+    });
   }
   // Spokes: requests streaming between the orchestrator and each agent along gentle curves.
   const spoke = (c: V, t: number): V => [c[0] * t, c[1] * t + Math.sin(t * Math.PI) * 0.12, c[2] * t];
-  for (let j = 0; j < D * 0.24; j++) {
+  for (let j = 0; j < D * 0.2; j++) {
     const k = j % 4;
     const t = 0.12 + B.r() * 0.76;
     const p = spoke(agents[k], t);
@@ -246,12 +296,20 @@ function hca(n: number, m: number): Formation {
     const s = ((j % 8 < 4 ? 1 : -1) * 0.09) / (Math.hypot(...d) || 1);
     B.add([p[0] + B.gauss() * 0.014, p[1] + B.gauss() * 0.014, p[2] + B.gauss() * 0.014], mixc(core, cols[k], t).map((x) => x * 0.8) as V, [d[0] * s, d[1] * s, d[2] * s]);
   }
-  // A faint field around the agents.
+  // Documents streaming in from the edge of the field to the two retrieval agents.
+  for (let j = 0; j < D * 0.12; j++) {
+    const target = agents[j % 2];
+    const u = randomUnit(B.r);
+    const from: V = [target[0] + u[0] * 0.6, target[1] + u[1] * 0.45, target[2] + u[2] * 0.6];
+    const d: V = [target[0] - from[0], target[1] - from[1], target[2] - from[2]];
+    const t = 0.25 + B.r() * 0.5; // the stream's midpoint region; the flow slides each particle along it
+    B.add([from[0] + d[0] * t, from[1] + d[1] * t, from[2] + d[2] * t], doc.map((x) => x * (0.35 + B.r() * 0.35)) as V, [d[0] * 0.32, d[1] * 0.32, d[2] * 0.32]);
+  }
+  // A faint field around the agents, drifting slowly around the whole system.
   while (!B.full) {
     const k = Math.floor(B.r() * 5);
-    const c: V = k < 4 ? agents[k] : [0, 0, 0];
-    const t = randomUnit(B.r);
-    B.add([c[0] + B.gauss() * 0.34, c[1] + B.gauss() * 0.34, c[2] + B.gauss() * 0.34], (k < 4 ? cols[k] : core).map((x) => x * 0.35) as V, [t[0] * 0.04, t[1] * 0.04, t[2] * 0.04]);
+    const c: V = k < 4 ? agents[k] : origin;
+    B.add([c[0] + B.gauss() * 0.26, c[1] + B.gauss() * 0.26, c[2] + B.gauss() * 0.26], (k < 4 ? cols[k] : core).map((x) => x * 0.32) as V, [0, 0, 0], 0, { c: origin, axis: [0, 1, 0], speed: 0.06 });
   }
   return B.done();
 }
@@ -292,7 +350,7 @@ function fiserv(n: number, m: number): Formation {
     B.knn(ids, 1);
   });
   while (B.i < m) B.add([hubs[0][0] + B.gauss() * 0.03, hubs[0][1], hubs[0][2] + B.gauss() * 0.03], amber);
-  for (const [a, b] of hubPairs) B.edges.push(lead[a], lead[b]);
+  for (const [a, b] of hubPairs) B.route(lead[a], lead[b]);
   // Risk pulses: rings around each anomaly, drifting outward.
   const D = n - m;
   for (let j = 0; j < D * 0.14; j++) {

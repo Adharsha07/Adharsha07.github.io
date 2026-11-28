@@ -30,6 +30,8 @@ export type FieldControl = {
   point: { x: number; y: number } | null;
   /** Set to 1 on a click; decays in the frame loop. */
   pulse: number;
+  /** Set to an amplitude (0..1) to burst the particles outward from the centre; the field consumes it. */
+  burst: number;
   /** The case study is open: the formation moves to `frameOpen` (beside the text, or dimmed behind it). */
   immersive: boolean;
   /** Where the formation sits: the space between the cards, and beside the open case study. */
@@ -40,6 +42,8 @@ export type FieldControl = {
   reduce: boolean;
   /** Set by the field: asks for a frame when rendering on demand (reduced motion). */
   wake?: () => void;
+  /** Element (over the canvas, same box) where the field places labels for a formation's named points. */
+  labelHost?: HTMLElement | null;
 };
 
 /** How each formation is presented: camera tilt, and either a slow spin (the sphere) or a gentle sway. */
@@ -56,6 +60,31 @@ const MAX_PPU = 320; // largest formation unit, in CSS pixels
 
 const STAGGER = 0.35; // each particle starts at seed × STAGGER of the way through the progress
 const SPAN = 1 - STAGGER;
+/** CPU twin of the shader's orbitAt: particle i of P turned by its orbit (O: centre, speed; X: axis) at time t. */
+function orbitPoint(P: Float32Array, O: Float32Array, X: Float32Array, i: number, t: number, out: number[]) {
+  const i3 = i * 3;
+  const i4 = i * 4;
+  const w = O[i4 + 3];
+  if (w === 0) {
+    out[0] = P[i3];
+    out[1] = P[i3 + 1];
+    out[2] = P[i3 + 2];
+    return;
+  }
+  const c = Math.cos(t * w);
+  const sn = Math.sin(t * w);
+  const vx = P[i3] - O[i4];
+  const vy = P[i3 + 1] - O[i4 + 1];
+  const vz = P[i3 + 2] - O[i4 + 2];
+  const kx = X[i4];
+  const ky = X[i4 + 1];
+  const kz = X[i4 + 2];
+  const d = (kx * vx + ky * vy + kz * vz) * (1 - c);
+  out[0] = O[i4] + vx * c + (ky * vz - kz * vy) * sn + kx * d;
+  out[1] = O[i4 + 1] + vy * c + (kz * vx - kx * vz) * sn + ky * d;
+  out[2] = O[i4 + 2] + vz * c + (kx * vy - ky * vx) * sn + kz * d;
+}
+
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -69,14 +98,20 @@ const COMMON = /* glsl */ `
   uniform float uTime;
   uniform vec3 uAttract;
   uniform float uAttractK;
+  uniform float uBurst;
   float progress() { float s = aSeed * ${STAGGER.toFixed(2)}; return smoothstep(s, s + ${SPAN.toFixed(2)}, uMix); }
   // Position mid-flight: interpolate, then swirl off the straight line so every particle travels a curve.
-  vec3 travel(float p) {
-    vec3 base = mix(aFrom, aTo, p);
+  // (retarget() bakes the same swirl on the CPU when a transition is interrupted.)
+  vec3 travelBetween(vec3 a, vec3 b, float p) {
+    vec3 base = mix(a, b, p);
     float fly = sin(p * 3.14159);
     base += vec3(sin(aSeed * 91.0 + uTime * 0.7), cos(aSeed * 53.0 + uTime * 0.6), sin(aSeed * 27.0 - uTime * 0.5)) * fly * 0.32;
+    // Burst: every particle flies straight out from the centre, each at its own reach, then gathers back in.
+    vec3 dir = base + vec3(sin(aSeed * 13.0), cos(aSeed * 17.0), sin(aSeed * 29.0)) * 0.08;
+    base += normalize(dir) * uBurst * (0.9 + aSeed * 1.9);
     return base;
-  }`;
+  }
+  vec3 travel(float p) { return travelBetween(aFrom, aTo, p); }`;
 
 const pointVert = /* glsl */ `
   ${COMMON}
@@ -84,8 +119,10 @@ const pointVert = /* glsl */ `
   attribute vec3 aColTo;
   attribute vec3 aFlowFrom;
   attribute vec3 aFlowTo;
-  attribute float aWaveFrom;
-  attribute float aWaveTo;
+  attribute vec4 aOrbitFrom; // orbit centre xyz, angular speed
+  attribute vec4 aOrbitTo;
+  attribute vec4 aAxisFrom; // orbit axis xyz, wave weight
+  attribute vec4 aAxisTo;
   attribute float aSize;
   uniform float uPR;
   uniform float uSize;
@@ -94,13 +131,22 @@ const pointVert = /* glsl */ `
   uniform float uHot;
   varying vec3 vCol;
   varying float vAlpha;
+  vec3 orbitAt(vec3 q, vec4 o, vec4 ax) {
+    if (o.w == 0.0) return q;
+    float a = uTime * o.w;
+    float c = cos(a);
+    float s = sin(a);
+    vec3 v = q - o.xyz;
+    return o.xyz + v * c + cross(ax.xyz, v) * s + ax.xyz * dot(ax.xyz, v) * (1.0 - c);
+  }
   void main() {
     float p = progress();
-    vec3 pos = travel(p);
+    // Each end of the journey turns on its own orbit (context rings circling an agent), then the particle travels.
+    vec3 pos = travelBetween(orbitAt(aFrom, aOrbitFrom, aAxisFrom), orbitAt(aTo, aOrbitTo, aAxisTo), p);
     // Streams: slide back and forth along the formation's flow vector (routes, pipes, spokes).
     pos += mix(aFlowFrom, aFlowTo, p) * (fract(uTime * 0.16 + aSeed * 7.13) - 0.5) * 2.0;
     // Waves: demand and statistical surfaces ripple.
-    float wave = mix(aWaveFrom, aWaveTo, p);
+    float wave = mix(aAxisFrom.w, aAxisTo.w, p);
     pos.y += wave * sin(pos.x * 3.2 + pos.z * 2.1 + uTime * 1.3) * 0.09;
     // Breathing.
     pos += 0.012 * vec3(sin(uTime * 0.9 + aSeed * 40.0), cos(uTime * 0.8 + aSeed * 33.0), sin(uTime * 0.7 + aSeed * 21.0));
@@ -200,8 +246,10 @@ function Field({ control, quality, light }: { control: FieldControl; quality: Qu
     geo.setAttribute("aColTo", attr(sph.col, 3));
     geo.setAttribute("aFlowFrom", attr(sph.flow, 3));
     geo.setAttribute("aFlowTo", attr(sph.flow, 3));
-    geo.setAttribute("aWaveFrom", attr(sph.wave, 1));
-    geo.setAttribute("aWaveTo", attr(sph.wave, 1));
+    geo.setAttribute("aOrbitFrom", attr(sph.orbit, 4));
+    geo.setAttribute("aOrbitTo", attr(sph.orbit, 4));
+    geo.setAttribute("aAxisFrom", attr(sph.axis, 4));
+    geo.setAttribute("aAxisTo", attr(sph.axis, 4));
     geo.setAttribute("aSeed", new THREE.BufferAttribute(seed, 1));
     geo.setAttribute("aSize", new THREE.BufferAttribute(sizeA, 1));
     const edgeGeo = () => {
@@ -223,7 +271,7 @@ function Field({ control, quality, light }: { control: FieldControl; quality: Qu
   }, [forms, quality, maxEdges]);
 
   const u = useMemo(() => {
-    const shared = { uMix: { value: 1 }, uTime: { value: 0 }, uAttract: { value: new THREE.Vector3() }, uAttractK: { value: 0 }, uLight: { value: 0 } };
+    const shared = { uMix: { value: 1 }, uTime: { value: 0 }, uAttract: { value: new THREE.Vector3() }, uAttractK: { value: 0 }, uBurst: { value: 0 }, uLight: { value: 0 } };
     return {
       points: { ...shared, uPR: { value: 1 }, uSize: { value: 3.1 }, uTint: { value: new THREE.Color("#46e3ff") }, uTintAmt: { value: 0 }, uHot: { value: 0 }, uAlpha: { value: 1 } },
       edgeIn: { ...shared, uEdge: { value: 1 } },
@@ -240,38 +288,74 @@ function Field({ control, quality, light }: { control: FieldControl; quality: Qu
     for (const m of mats.current) if (m?.uniforms[name]) m.uniforms[name].value = val;
   };
 
-  const st = useRef({ current: "sphere" as FormationId, x: 1, v: 0, t0: 0, tint: 0, hot: 0, attractK: 0, rx: 0.28, ry: 0, cx: 0, cy: 0, ppu: 0, placed: false, alpha: 1, sec: 0, kick: 0 });
+  const st = useRef({ current: "sphere" as FormationId, x: 1, v: 0, t0: 0, utime: 0, bAge: 9, bAmp: 0, burst: 0, tint: 0, hot: 0, attractK: 0, rx: 0.28, ry: 0, cx: 0, cy: 0, ppu: 0, placed: false, alpha: 1, sec: 0, kick: 0, labels: 0 });
   const tmp = useMemo(
-    () => ({ ray: new THREE.Raycaster(), ndc: new THREE.Vector2(), plane: new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), hit: new THREE.Vector3(), color: new THREE.Color(), base: new THREE.Color("#46e3ff"), white: new THREE.Color(1, 1, 1) }),
+    () => ({ v: new THREE.Vector3(), ray: new THREE.Raycaster(), ndc: new THREE.Vector2(), plane: new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), hit: new THREE.Vector3(), color: new THREE.Color(), base: new THREE.Color("#46e3ff"), white: new THREE.Color(1, 1, 1) }),
     [],
   );
 
-  /** Re-target every particle: the displayed state becomes "from", the next formation "to". */
+  /** Re-target every particle: what is on screen becomes "from", the next formation "to". */
   const retarget = (next: FormationId) => {
     const s = st.current;
     const n = quality.n;
     const A = g.geo.attributes;
     const x = Math.min(1, Math.max(0, s.x));
-    const fromKeys = [
-      ["aFrom", "aTo", 3],
-      ["aColFrom", "aColTo", 3],
-      ["aFlowFrom", "aFlowTo", 3],
-      ["aWaveFrom", "aWaveTo", 1],
-    ] as const;
-    for (const [fk, tk, k] of fromKeys) {
-      const from = A[fk].array as Float32Array;
-      const to = A[tk].array as Float32Array;
-      for (let i = 0; i < n; i++) {
-        const p = smooth(g.seed[i] * STAGGER, g.seed[i] * STAGGER + SPAN, x);
-        for (let c = 0; c < k; c++) from[i * k + c] += (to[i * k + c] - from[i * k + c]) * p;
+    const t = s.utime;
+    const KEYS = ["aFrom", "aTo", "aColFrom", "aColTo", "aFlowFrom", "aFlowTo", "aOrbitFrom", "aOrbitTo", "aAxisFrom", "aAxisTo"];
+    const [pf, pt, cf, ct, ff, ft, of, ot, af, at] = KEYS.map((k) => A[k].array as Float32Array);
+    const a = [0, 0, 0];
+    const b = [0, 0, 0];
+    for (let i = 0; i < n; i++) {
+      const p = smooth(g.seed[i] * STAGGER, g.seed[i] * STAGGER + SPAN, x);
+      if (p <= 0.0005) continue; // not left yet: "from" already is what is on screen
+      const i3 = i * 3;
+      const i4 = i * 4;
+      if (p >= 0.9995) {
+        // Arrived: the formation (orbit included) becomes the starting state.
+        pf.set(pt.subarray(i3, i3 + 3), i3);
+        cf.set(ct.subarray(i3, i3 + 3), i3);
+        ff.set(ft.subarray(i3, i3 + 3), i3);
+        of.set(ot.subarray(i4, i4 + 4), i4);
+        af.set(at.subarray(i4, i4 + 4), i4);
+        continue;
       }
+      // Interrupted mid-flight: bake exactly what is on screen (both orbits and the swirl) into a still start.
+      orbitPoint(pf, of, af, i, t, a);
+      orbitPoint(pt, ot, at, i, t, b);
+      const fly = Math.sin(p * Math.PI) * 0.32;
+      const sd = g.seed[i];
+      pf[i3] = a[0] + (b[0] - a[0]) * p + Math.sin(sd * 91 + t * 0.7) * fly;
+      pf[i3 + 1] = a[1] + (b[1] - a[1]) * p + Math.cos(sd * 53 + t * 0.6) * fly;
+      pf[i3 + 2] = a[2] + (b[2] - a[2]) * p + Math.sin(sd * 27 - t * 0.5) * fly;
+      for (let c = 0; c < 3; c++) {
+        cf[i3 + c] += (ct[i3 + c] - cf[i3 + c]) * p;
+        ff[i3 + c] += (ft[i3 + c] - ff[i3 + c]) * p;
+      }
+      const wave = af[i4 + 3] + (at[i4 + 3] - af[i4 + 3]) * p;
+      of.fill(0, i4, i4 + 4);
+      af.fill(0, i4, i4 + 3);
+      af[i4 + 3] = wave;
     }
     const F = forms[next];
-    (A.aTo.array as Float32Array).set(F.pos);
-    (A.aColTo.array as Float32Array).set(F.col);
-    (A.aFlowTo.array as Float32Array).set(F.flow);
-    (A.aWaveTo.array as Float32Array).set(F.wave);
-    for (const key of ["aFrom", "aTo", "aColFrom", "aColTo", "aFlowFrom", "aFlowTo", "aWaveFrom", "aWaveTo"]) A[key].needsUpdate = true;
+    pt.set(F.pos);
+    ct.set(F.col);
+    ft.set(F.flow);
+    ot.set(F.orbit);
+    at.set(F.axis);
+    for (const key of KEYS) A[key].needsUpdate = true;
+    // Labels for the new formation's named points (placed every frame; they fade in as it arrives).
+    const host = control.labelHost;
+    if (host) {
+      host.replaceChildren(
+        ...F.anchors.map((an) => {
+          const el = document.createElement("span");
+          el.className = "xp-anchor";
+          el.textContent = an.label;
+          return el;
+        }),
+      );
+    }
+    s.labels = 0;
     // Connections: the old set fades out and the new set forms, both riding the same particle paths.
     const fill = (geo: THREE.BufferGeometry, edges: Uint32Array) => {
       const from = A.aFrom.array as Float32Array;
@@ -333,6 +417,18 @@ function Field({ control, quality, light }: { control: FieldControl; quality: Qu
       s.x += s.v * dt;
     }
     const morphing = Math.abs(1 - s.x) > 0.002 || Math.abs(s.v) > 0.002;
+
+    // Burst: a fast push outward, then the particles gather into the new formation as it decays.
+    if (control.burst > 0) {
+      if (!control.reduce) {
+        s.bAmp = control.burst;
+        s.bAge = 0;
+        for (const p of g.pulses) p.e = -1;
+      }
+      control.burst = 0;
+    }
+    s.bAge += dt;
+    s.burst = s.bAmp * smooth(0, 0.2, s.bAge) * (1 - smooth(0.28, 1.45, s.bAge));
 
     // Reduced motion renders on demand: every eased value lands at once.
     const snap = control.reduce;
@@ -409,6 +505,7 @@ function Field({ control, quality, light }: { control: FieldControl; quality: Qu
       }
     }
 
+    if (!snap) s.utime = t;
     for (const m of mats.current) {
       if (!m) continue;
       const un = m.uniforms;
@@ -416,6 +513,7 @@ function Field({ control, quality, light }: { control: FieldControl; quality: Qu
       if (un.uTime && !snap) un.uTime.value = t;
       if (un.uAttract && control.point) (un.uAttract.value as THREE.Vector3).copy(tmp.hit);
       if (un.uAttractK) un.uAttractK.value = s.attractK;
+      if (un.uBurst) un.uBurst.value = s.burst;
       if (un.uLight) un.uLight.value = light ? 1 : 0;
     }
     const pm = mats.current[0];
@@ -442,9 +540,11 @@ function Field({ control, quality, light }: { control: FieldControl; quality: Qu
     const to = g.geo.attributes.aTo.array as Float32Array;
     const from = g.geo.attributes.aFrom.array as Float32Array;
     const rate = snap ? 0 : 3 + s.hot * 14 + s.kick * 18 + (morphing ? 26 * Math.sin(Math.PI * x) : 0);
-    if (E > 0 && Math.random() < dt * rate) {
+    if (E > 0 && s.burst < 0.05 && Math.random() < dt * rate) {
       const slot = g.pulses.find((p) => p.e < 0);
-      if (slot) Object.assign(slot, { e: Math.floor(Math.random() * E), t: 0, dir: Math.random() < 0.5 ? 1 : -1, speed: 0.8 + Math.random() * 0.9 });
+      const routes = forms[s.current].routes;
+      const e = routes.length && Math.random() < 0.7 ? routes[Math.floor(Math.random() * routes.length)] : Math.floor(Math.random() * E);
+      if (slot) Object.assign(slot, { e, t: 0, dir: Math.random() < 0.5 ? 1 : -1, speed: 0.8 + Math.random() * 0.9 });
     }
     const pp = g.pulseGeo.attributes.position.array as Float32Array;
     const pl = g.pulseGeo.attributes.aLife.array as Float32Array;
@@ -470,6 +570,22 @@ function Field({ control, quality, light }: { control: FieldControl; quality: Qu
     });
     g.pulseGeo.attributes.position.needsUpdate = true;
     g.pulseGeo.attributes.aLife.needsUpdate = true;
+
+    // Labels for the formation's named points follow them on screen while a case study is open beside it.
+    const host = control.labelHost;
+    const anchors = forms[s.current].anchors;
+    if (host && anchors.length) {
+      const show = control.immersive && !fr.dim && r.width >= 600 && x > 0.85 ? 1 : 0;
+      s.labels += (show - s.labels) * ease(3);
+      const kids = host.children;
+      for (let k = 0; k < anchors.length && k < kids.length; k++) {
+        const el = kids[k] as HTMLElement;
+        const [ax, ay, az] = anchors[k].p;
+        tmp.v.set(ax, ay, az).applyMatrix4(grp.matrixWorld).project(camera);
+        el.style.transform = `translate3d(${(((tmp.v.x + 1) / 2) * r.width).toFixed(1)}px, ${(((1 - tmp.v.y) / 2) * r.height).toFixed(1)}px, 0) translate(-50%, -50%)`;
+        el.style.opacity = (s.labels * s.alpha).toFixed(3);
+      }
+    }
   });
 
   const blending = light ? THREE.NormalBlending : THREE.AdditiveBlending;
