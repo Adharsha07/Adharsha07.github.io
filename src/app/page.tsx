@@ -3,6 +3,7 @@ import { LayerHeader, MotionRuntime, Nav } from "@/components/Chrome";
 import Lattice from "@/components/Lattice";
 import ProjectList from "@/components/ProjectList";
 import LiquidGlassRuntime from "@/components/LiquidGlassRuntime";
+import NameCard from "@/components/NameCard";
 import SphereCursor from "@/components/SphereCursor";
 import SphereFallback from "@/components/SphereFallback";
 import { ArrowDown, ArrowRight, ArrowUpRight } from "@/components/Icons";
@@ -52,23 +53,28 @@ export default function Home() {
       <Nav name={profile.name} />
 
       <main id="main" className="relative z-10">
-        {/* L0 · input */}
-        <section id="input" data-layer="0" className="flex min-h-[100svh] flex-col justify-end overflow-x-clip pt-24 pb-16 sm:pb-20">
+        {/* L0 · input. On landing the sphere ignites first (globals.css), then the name card and its neurons arrive
+            out of it (NameCard), then the text. */}
+        <section id="input" data-layer="0" className="flex min-h-[100svh] flex-col justify-end overflow-x-clip pt-20 pb-12 sm:pb-14">
           <div className="wrap w-full">
-            <LayerHeader index={0} name="input" shape="[tokens=2]" />
-            <h1 className="t-display-xl">
-              <span className="sr-only">{profile.name}, {profile.role}</span>
-              <span aria-hidden>
-                <Tokens text="Adharsha" />
-                <span className="tok hero-last italic text-paper-dim" style={{ animationDelay: "110ms" }}>
-                  Velen
+            <div className="emerge" style={{ animationDelay: "520ms" }}>
+              <LayerHeader index={0} name="input" shape="[tokens=2]" />
+            </div>
+            <NameCard>
+              <h1 className="t-display-xl">
+                <span className="sr-only">{profile.name}, {profile.role}</span>
+                <span aria-hidden>
+                  <Tokens text="Adharsha" delay={720} />
+                  <span className="tok hero-last italic text-paper-dim" style={{ animationDelay: "830ms" }}>
+                    Velen
+                  </span>
                 </span>
-              </span>
-            </h1>
-            <p className="t-lead emerge mt-7 max-w-[36ch]" style={{ animationDelay: "380ms" }}>
-              {profile.lead}
-            </p>
-            <div className="emerge mt-8 flex flex-wrap gap-3" style={{ animationDelay: "560ms" }}>
+              </h1>
+              <p className="t-lead emerge mt-6 max-w-[36ch]" style={{ animationDelay: "1000ms" }}>
+                {profile.lead}
+              </p>
+            </NameCard>
+            <div className="emerge mt-7 flex flex-wrap gap-3" style={{ animationDelay: "1160ms" }}>
               <a href="#agents" className="btn btn-primary">
                 See an agent run <ArrowRight />
               </a>
@@ -76,7 +82,7 @@ export default function Home() {
                 Download Resume <ArrowDown className="down" />
               </a>
             </div>
-            <p className="t-data emerge mt-14 flex max-w-3xl items-start gap-3 border-t border-rule pt-6 text-paper-dim" style={{ animationDelay: "720ms" }}>
+            <p className="t-data emerge mt-10 flex max-w-3xl items-start gap-3 border-t border-rule pt-6 text-paper-dim" style={{ animationDelay: "1300ms" }}>
               <span className="mt-1.5 inline-block size-1.5 shrink-0 bg-signal" aria-hidden />
               <span>
                 <span className="text-paper">Now:</span> {roles[0].title}, {roles[0].org}. RAG with LangGraph, LLM

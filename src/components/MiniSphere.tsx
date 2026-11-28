@@ -37,7 +37,8 @@ export default function MiniSphere({ onReady }: { onReady?: () => void }) {
     const ro = new ResizeObserver(fit);
     ro.observe(canvas);
 
-    const start = performance.now();
+    // Joins after the static sphere has ignited (globals.css): start as far into the arrival as the page is old.
+    const start = performance.now() - Math.min(2.3, Math.max(0, (performance.now() / 1000 - 0.5) * 2.2)) * 1000;
     let raf = 0;
     let frame = 0;
     let told = false;

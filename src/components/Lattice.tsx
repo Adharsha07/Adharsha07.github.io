@@ -65,7 +65,7 @@ export default function Lattice({ fallback }: { fallback: React.ReactNode }) {
 
   return (
     <div ref={layer} className="lattice-layer pointer-events-none fixed inset-0 z-0" aria-hidden="true">
-      <div className={`lattice-fallback absolute inset-0 transition-opacity duration-700 ${ready ? "opacity-0" : "opacity-100"}`}>
+      <div className={`lattice-fallback absolute inset-0 transition-opacity delay-200 duration-700 ${ready ? "opacity-0" : "opacity-100"}`}>
         {fallback}
       </div>
       {mode === "canvas" && (
@@ -76,7 +76,7 @@ export default function Lattice({ fallback }: { fallback: React.ReactNode }) {
         </div>
       )}
       {mode === "webgl" && (
-        <div className={`absolute inset-0 transition-opacity duration-1000 ${ready ? "opacity-100" : "opacity-0"}`}>
+        <div className={`absolute inset-0 transition-opacity duration-700 ${ready ? "opacity-100" : "opacity-0"}`}>
           <SphereScene onReady={onReady} />
         </div>
       )}

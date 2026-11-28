@@ -444,7 +444,9 @@ function NeuralCore({ shared, quality }: { shared: React.RefObject<Shared>; qual
     const d = Math.min(dt, 1 / 30);
     const st = sm.current;
     const now = performance.now();
-    if (!st.start) st.start = now;
+    // The static sphere ignites with the page (globals.css); joining later, this one starts as far into its own
+    // arrival as the page is old, so it takes over already formed instead of re-forming from a scattered cloud.
+    if (!st.start) st.start = now - Math.min(2.7, Math.max(0, (now / 1000 - 0.5) * 2.2)) * 1000;
     const t = (now - st.start) / 1000;
 
     // Adaptive resolution: if frames run long for a couple of seconds, drop to 1× pixels.
