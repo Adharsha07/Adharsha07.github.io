@@ -163,6 +163,18 @@ function acquire(key: string, w: number, h: number, radius: number, pageW: numbe
     "color-interpolation-filters": "sRGB",
   }) as SVGFilterElement;
   filter.append(el("feImage", { href: url, x: "0", y: "0", width: String(w), height: String(h), preserveAspectRatio: "none", result: "map" }));
+  if (cfg.dispersion === 0) {
+    // No dispersion: one displacement and the blur, a third of the work. For large glass over a moving backdrop,
+    // where the filter reruns every frame.
+    filter.append(
+      el("feDisplacementMap", { in: "SourceGraphic", in2: "map", scale: String(scale), xChannelSelector: "R", yChannelSelector: "G", result: "disp" }),
+      el("feGaussianBlur", { in: "disp", stdDeviation: String(cfg.blurRadius * BLUR_STD_PER_RADIUS) }),
+    );
+    ensureDefs().querySelector("defs")!.appendChild(filter);
+    const single = { id, node: filter, refs: 1 };
+    filters.set(key, single);
+    return single;
+  }
   // Dispersion: red bends least, blue most; each pass keeps one colour channel (alpha stays 1).
   const channels: [string, number, string][] = [
     ["r", 1 - cfg.dispersion, "1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0"],

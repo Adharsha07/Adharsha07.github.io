@@ -29,7 +29,9 @@ export default function LiquidGlassRuntime() {
       }
       if (node.isConnected && !cleanups.has(node)) {
         // The top bar floats over scrolling text: it keeps the refractive rim but frosts heavily (menu-tier blur).
-        cleanups.set(node, attachLiquidGlass(node, node.classList.contains("glass--bar") ? { blurRadius: 22 } : {}));
+        // Large glass over a moving backdrop (data-glass="lens") refracts in a single pass, without dispersion.
+        const opts = node.classList.contains("glass--bar") ? { blurRadius: 22 } : node.dataset.glass === "lens" ? { dispersion: 0 } : {};
+        cleanups.set(node, attachLiquidGlass(node, opts));
       }
       idle(pump);
     };
@@ -49,7 +51,7 @@ export default function LiquidGlassRuntime() {
     );
     const seen = new WeakSet<Element>();
     const attach = (root: ParentNode) => {
-      root.querySelectorAll<HTMLElement>('[data-glass="refract"], .btn').forEach((node) => {
+      root.querySelectorAll<HTMLElement>('[data-glass="refract"], [data-glass="lens"], .btn').forEach((node) => {
         if (seen.has(node)) return;
         seen.add(node);
         io.observe(node);

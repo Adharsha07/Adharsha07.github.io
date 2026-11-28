@@ -346,7 +346,7 @@ export default function NameCard({ children }: { children: React.ReactNode }) {
 
   return (
     <>
-      <div ref={card} className="name-card glass" data-glass="refract">
+      <div ref={card} className="name-card glass" data-glass="lens">
         <canvas ref={inner} className="name-card-neurons" aria-hidden="true" />
         <div className="name-card-body">{children}</div>
       </div>

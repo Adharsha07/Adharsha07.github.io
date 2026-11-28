@@ -3,7 +3,7 @@
    (ExperienceField); event handlers write to it on purpose so hover, click and scroll never re-render the canvas. */
 
 import dynamic from "next/dynamic";
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import type { CaseTarget } from "@/components/case/CaseStudyView";
 import { scrollToSection } from "@/components/Chrome";
@@ -19,7 +19,8 @@ const ExperienceField = dynamic(() => import("./ExperienceField"), { ssr: false 
 // The full case study (the same component as /experience/<slug>/) loads on first hover or focus of a card, not with
 // the home page.
 const loadView = () => import("@/components/case/CaseStudyView");
-const CaseStudyView = lazy(loadView);
+// Memoized: the whole case study re-renders only when the company changes, not on every opening phase or scroll step.
+const CaseStudyView = memo(lazy(loadView));
 
 /**
  * Professional experience as one neural particle system with five liquid-glass cards around it.
@@ -459,12 +460,14 @@ export default function ExperienceUniverse() {
     return () => cancelAnimationFrame(raf);
   }, [open, phase]);
 
-  /** Links inside the case study: another case switches in place; Experience closes; projects closes and scrolls on. */
-  const onGo = (to: CaseTarget) => {
-    if (to === "experience") closeCase();
-    else if (to === "projects") closeCase({ then: () => scrollToSection("inference") });
-    else switchCase(to);
-  };
+  /** Links inside the case study: another case switches in place; Experience closes; projects closes and scrolls on.
+   *  Stable across renders (it reads the latest handlers through `api`), so the memoized case study stays put. */
+  const onGo = useCallback((to: CaseTarget) => {
+    const { closeCase: close, switchCase: sw } = api.current;
+    if (to === "experience") close();
+    else if (to === "projects") close({ then: () => scrollToSection("inference") });
+    else sw(to);
+  }, []);
 
   const onCardClick = (e: React.MouseEvent<HTMLAnchorElement>, slug: CaseSlug) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return; // new tab etc. keeps the link
@@ -513,8 +516,9 @@ export default function ExperienceUniverse() {
                   cards.current[slug] = el;
                 }}
                 href={`${BASE}/experience/${slug}/`}
+                // Frosted glass, not refracting: these sit over the animated particle field, where a refraction
+                // filter reruns every frame (five of them halved the frame rate, and slowed every opening).
                 className={`xp-card glass ${selected === slug ? "is-selected" : ""}`}
-                data-glass="refract"
                 style={{ "--xp-a": ACCENT[slug] } as React.CSSProperties}
                 onPointerEnter={() => hover(slug)}
                 onPointerLeave={() => hover(null)}
