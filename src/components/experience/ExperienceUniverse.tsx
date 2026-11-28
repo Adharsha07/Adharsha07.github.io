@@ -25,11 +25,13 @@ const CaseStudyView = lazy(loadView);
  * Professional experience as one neural particle system with five liquid-glass cards around it.
  *
  * Hover a card: the sphere leans toward it, takes the company's accent and its connections run faster.
- * Click: the card lights up, the others recede, the sphere bursts outward and its particles gather into the company's
- * formation while the card expands into the full case study: the same component as /experience/<slug>/, and the
- * address bar shows that page's address (so reloading or sharing opens the page). Inside, the
- * formation stays alive beside the text and responds to the section in view; previous/next morph straight from one
- * company to the next; Back (or Escape, or the browser's back button) reverses everything into the sphere.
+ * Click: a dive. The camera flies forward through the sphere: its particles streak outward past the lens, the other
+ * cards and the section's title fly off the edges, and the company's formation rises out of a point deep ahead and
+ * slows into place, while the card expands into the full case study: the same component as /experience/<slug>/, and
+ * the address bar shows that page's address (so reloading or sharing opens the page). Inside, the formation stays
+ * alive beside the text and responds to the section in view; previous/next dive from one company to the next; Back
+ * (or Escape, or the browser's back button) surfaces: the formation recedes into the distance and the sphere and
+ * cards come back in around it.
  *
  * Every card is a real link to the standalone case study, so it works without JavaScript or WebGL; the expansion is
  * an enhancement on top. The whole experience runs as one persistent canvas; it renders only while the section or an
@@ -107,6 +109,11 @@ function Glyph({ slug }: { slug: CaseSlug }) {
 }
 
 type Phase = "idle" | "opening" | "open" | "closing";
+/** The dive's page half: "in" flies the cards and title out past the edges; "out" brings them back. */
+type Dive = "in" | "out" | null;
+const OPEN_AT = 420; // ms into the dive when the card starts expanding into the case study
+const CLOSE_MS = 620; // the case study shrinking back into its card
+const SURFACE_MS = 1300; // the sphere settling back between the cards
 
 const noSubscribe = () => () => {};
 const subscribeTheme = (cb: () => void) => {
@@ -116,7 +123,7 @@ const subscribeTheme = (cb: () => void) => {
 };
 
 export default function ExperienceUniverse() {
-  const [control] = useState<FieldControl>(() => ({ target: "sphere", hover: null, point: null, pulse: 0, burst: 0, immersive: false, frame: null, frameOpen: null, section: 0, reduce: false }));
+  const [control] = useState<FieldControl>(() => ({ target: "sphere", hover: null, point: null, pulse: 0, dive: 0, immersive: false, frame: null, frameOpen: null, section: 0, reduce: false }));
   const root = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const cards = useRef<Partial<Record<CaseSlug, HTMLAnchorElement | null>>>({});
@@ -129,6 +136,7 @@ export default function ExperienceUniverse() {
   const [selected, setSelected] = useState<CaseSlug | null>(null);
   const [open, setOpen] = useState<CaseSlug | null>(null);
   const [phase, setPhase] = useState<Phase>("idle");
+  const [dive, setDive] = useState<Dive>(null);
   const [from, setFrom] = useState<{ t: number; r: number; b: number; l: number } | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const pushed = useRef(false);
@@ -244,6 +252,30 @@ export default function ExperienceUniverse() {
     control.wake?.();
   };
 
+  /** Where a dive flies toward: the sphere, or the opened card when the sphere is scrolled off screen (narrow
+   *  layouts, where the sphere sits above the cards). Page pixels. */
+  const diveOrigin = (slug: CaseSlug) => {
+    const f = control.frame;
+    const cy = f ? f.y + f.h / 2 - window.scrollY : -1;
+    if (f && cy > 60 && cy < window.innerHeight - 60) return { x: f.x + f.w / 2, y: f.y + f.h / 2, onSphere: true };
+    const c = centreOf(slug);
+    return c ? { ...c, onSphere: false } : null;
+  };
+
+  /** Each other card's way out on a dive: straight away from the vanishing point, farther if farther out, the way
+   *  things pass the edges of the frame as a camera flies forward. */
+  const aimCards = (slug: CaseSlug, o: { x: number; y: number }) => {
+    const vx = o.x - window.scrollX;
+    const vy = o.y - window.scrollY;
+    for (const s of ORDER) {
+      const el = cards.current[s];
+      if (!el || s === slug) continue;
+      const b = el.getBoundingClientRect();
+      el.style.setProperty("--fx", `${Math.round((b.left + b.width / 2 - vx) * 0.5)}px`);
+      el.style.setProperty("--fy", `${Math.round((b.top + b.height / 2 - vy) * 0.5)}px`);
+    }
+  };
+
   const lockPage = (on: boolean) => {
     const lenis = (window as Window & { __lenis?: { stop: () => void; start: () => void } }).__lenis;
     document.documentElement.classList.toggle("xp-open", on);
@@ -273,36 +305,39 @@ export default function ExperienceUniverse() {
       const card = cards.current[slug];
       const r = card?.getBoundingClientRect();
       const fast = reduce();
+      const o = diveOrigin(slug);
+      if (o) aimCards(slug, o);
+      // Sphere off screen: the dive starts from the card itself (it bursts into the particles).
+      if (o && !o.onSphere && r) control.from = { x: o.x, y: o.y, r: Math.min(r.width, r.height) * 0.42 };
       setSelected(slug);
+      setDive("in");
+      // The dive starts at once: the field flies through the sphere toward the formation's place beside the text.
       control.hover = slug;
       control.point = centreOf(slug);
       control.pulse = 1;
-      control.burst = 1; // the sphere bursts outward; the particles gather into the formation as it decays
+      scrolledRef.current = false;
+      setScrolled(false);
+      measureOpen();
+      control.immersive = true;
+      control.section = 0;
+      control.dive = 1;
+      control.target = slug;
       void loadView();
       control.wake?.();
-      const go = () => {
-        control.target = slug;
-        control.wake?.();
-        later(fast ? 0 : 260, () => {
-          setFrom(r ? { t: r.top, r: window.innerWidth - r.right, b: window.innerHeight - r.bottom, l: r.left } : null);
-          setOpen(slug);
-          setPhase("opening");
-          scrolledRef.current = false;
-          setScrolled(false);
-          measureOpen();
-          control.immersive = true;
-          control.section = 0;
-          lockPage(true);
-          if (opts.push !== false) {
-            history.pushState({ xp: slug }, "", caseUrl(slug));
-            pushed.current = true;
-          }
-          showTitle(slug);
-          later(fast ? 0 : 40, () => setPhase("open"));
-        });
-      };
-      if (fast) go();
-      else later(160, go);
+      // Then the card expands into the case study, while the formation is still rising out of the depth.
+      later(fast ? 0 : OPEN_AT, () => {
+        setFrom(r ? { t: r.top, r: window.innerWidth - r.right, b: window.innerHeight - r.bottom, l: r.left } : null);
+        setOpen(slug);
+        setPhase("opening");
+        measureOpen();
+        lockPage(true);
+        if (opts.push !== false) {
+          history.pushState({ xp: slug }, "", caseUrl(slug));
+          pushed.current = true;
+        }
+        showTitle(slug);
+        later(fast ? 0 : 40, () => setPhase("open"));
+      });
   };
 
   const closeCase = (opts: { fromPop?: boolean; then?: () => void } = {}) => {
@@ -313,7 +348,9 @@ export default function ExperienceUniverse() {
       const r = card?.getBoundingClientRect();
       if (r) setFrom({ t: r.top, r: window.innerWidth - r.right, b: window.innerHeight - r.bottom, l: r.left });
       setPhase("closing");
+      setDive("out");
       control.immersive = false;
+      control.dive = -1;
       control.target = "sphere";
       control.section = 0;
       control.wake?.();
@@ -323,15 +360,20 @@ export default function ExperienceUniverse() {
       }
       pushed.current = false;
       showTitle(null);
-      later(fast ? 0 : 620, () => {
+      later(fast ? 0 : CLOSE_MS, () => {
         setOpen(null);
         setPhase("idle");
-        setSelected(null);
-        control.hover = null;
-        control.point = null;
         lockPage(false);
         if (opts.then) opts.then();
         else card?.focus({ preventScroll: true });
+      });
+      // The canvas stays over the whole viewport until the sphere has come back in from past the edges.
+      later(fast ? 0 : SURFACE_MS, () => {
+        setDive(null);
+        setSelected(null);
+        control.hover = null;
+        control.point = null;
+        control.wake?.();
       });
   };
 
@@ -342,7 +384,7 @@ export default function ExperienceUniverse() {
     control.hover = slug;
     control.section = 0;
     control.pulse = 1;
-    control.burst = 0.55;
+    control.dive = 0.6; // a shallower dive, from one company's system into the next
     control.wake?.();
     history.replaceState({ xp: slug }, "", caseUrl(slug));
     showTitle(slug);
@@ -439,8 +481,9 @@ export default function ExperienceUniverse() {
   const clip = from && !expanded ? `inset(${from.t}px ${from.r}px ${from.b}px ${from.l}px round 20px)` : "inset(0px 0px 0px 0px round 0px)";
 
   return (
-    <div ref={root} className="xp" data-selected={selected ?? undefined}>
-      <div ref={stage} className={`xp-stage ${open ? "is-immersive" : ""} ${phase === "closing" ? "is-closing" : ""}`} aria-hidden="true">
+    <div ref={root} className="xp" data-dive={dive ?? undefined}>
+      {/* Over the whole viewport from the start of a dive until the sphere has settled back (the dive passes the edges). */}
+      <div ref={stage} className={`xp-stage ${open || dive ? "is-immersive" : ""} ${phase === "closing" ? "is-closing" : ""}`} aria-hidden="true">
         {/* While a case study opens, an opaque backdrop grows with the card (same clip as the panel), under the canvas. */}
         {open && <div className="xp-backdrop" style={{ clipPath: clip }} />}
         {gl === "on" && near && quality && <ExperienceField control={control} quality={quality} active={active} light={light} />}

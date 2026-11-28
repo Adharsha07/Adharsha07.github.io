@@ -37,7 +37,7 @@ export default function CaseStudyView({ c, inPlace = false, onGo }: { c: CaseStu
         {!inPlace && <CaseScene scene={c.scene} a={c.palette.a} b={c.palette.b} className="case-hero-scene" />}
         <div className="wrap relative">
           <nav aria-label="Breadcrumb" className="t-data text-paper-dim">
-            <Link href="/#embedding" className="link" onClick={go("experience")} prefetch={prefetch}>
+            <Link href="/#pretraining" className="link" onClick={go("experience")} prefetch={prefetch}>
               Experience
             </Link>{" "}
             / <span aria-current="page">{c.company}</span>
@@ -81,7 +81,7 @@ export default function CaseStudyView({ c, inPlace = false, onGo }: { c: CaseStu
               <span className="mt-1 block text-paper-dim">{prev.title}</span>
             </Link>
           ) : (
-            <Link href="/#embedding" onClick={go("experience")} prefetch={prefetch} className="case-next glass">
+            <Link href="/#pretraining" onClick={go("experience")} prefetch={prefetch} className="case-next glass">
               <span className="t-label inline-flex items-center gap-2">
                 <ArrowLeft /> Back
               </span>

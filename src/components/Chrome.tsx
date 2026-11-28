@@ -71,7 +71,7 @@ export function ThemeToggle() {
 }
 
 const NAV = [
-  { id: "embedding", label: "Experience" },
+  { id: "pretraining", label: "Experience" },
   { id: "attention", label: "Expertise" },
   { id: "agents", label: "Systems" },
   { id: "inference", label: "Projects" },

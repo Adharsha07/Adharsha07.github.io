@@ -9,7 +9,7 @@ test.describe("portfolio", () => {
     await page.goto("/");
     await expect(page).toHaveTitle(/Adharsha Velen · AI Engineer/);
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Adharsha Velen");
-    for (const id of ["input", "embedding", "attention", "agents", "inference", "output"]) {
+    for (const id of ["input", "pretraining", "attention", "agents", "inference", "output"]) {
       await expect(page.locator(`#${id}`)).toBeAttached();
     }
     await page.waitForTimeout(1500);

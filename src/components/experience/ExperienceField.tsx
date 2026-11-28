@@ -30,13 +30,20 @@ export type FieldControl = {
   point: { x: number; y: number } | null;
   /** Set to 1 on a click; decays in the frame loop. */
   pulse: number;
-  /** Set to an amplitude (0..1) to burst the particles outward from the centre; the field consumes it. */
-  burst: number;
+  /**
+   * How the next change of `target` travels: 1 dives forward (the old formation streaks out past the camera and the
+   * new one rises out of the depth), −1 surfaces back out (the reverse), a fraction is a shallower dive, 0 a plain
+   * morph. Set it with `target`; the field consumes it.
+   */
+  dive: number;
   /** The case study is open: the formation moves to `frameOpen` (beside the text, or dimmed behind it). */
   immersive: boolean;
   /** Where the formation sits: the space between the cards, and beside the open case study. */
   frame: Frame | null;
   frameOpen: Frame | null;
+  /** One-shot: move the formation to this point (page pixels) at this radius before it goes on, e.g. onto the card
+   *  just opened when the sphere itself is scrolled off screen, so the dive starts where the visitor is looking. */
+  from?: { x: number; y: number; r: number } | null;
   /** Index of the case-study section in view, for a subtle per-section response. */
   section: number;
   reduce: boolean;
@@ -90,6 +97,27 @@ const smooth = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
+// The dive (see FieldControl.dive). Scales are relative to the formation's centre, which for a perspective camera is
+// the same as flying the camera toward it: FAR carries a particle out past the lens, DEEP shrinks one to a point in the
+// distance. Each particle swaps formations halfway along its own progress, while it is off screen or at that point.
+const DIVE_FAR = 8;
+const DIVE_DEEP = 0.035;
+const DIVE_JITTER = 0.06;
+/** CPU twin of the shader's dive path: the scale for progress p, whether the particle is on its new formation yet,
+ *  and the progress through that half. */
+function divePath(p: number, dive: number): [k: number, second: boolean, q: number] {
+  const d = Math.abs(dive);
+  const far = 1 + DIVE_FAR * d;
+  const deep = Math.pow(DIVE_DEEP, d);
+  if (p < 0.5) {
+    const q = p * 2;
+    return [Math.pow(dive > 0 ? far : deep, q * q), false, q];
+  }
+  const q = p * 2 - 1;
+  const e = 1 - (1 - q) * (1 - q) * (1 - q);
+  return [Math.pow(dive > 0 ? deep : far, 1 - e), true, q];
+}
+
 const COMMON = /* glsl */ `
   attribute vec3 aFrom;
   attribute vec3 aTo;
@@ -98,18 +126,33 @@ const COMMON = /* glsl */ `
   uniform float uTime;
   uniform vec3 uAttract;
   uniform float uAttractK;
-  uniform float uBurst;
+  uniform float uDive;
+  float gFade = 1.0; // how visible the particle is on its dive path (set by travelBetween)
   float progress() { float s = aSeed * ${STAGGER.toFixed(2)}; return smoothstep(s, s + ${SPAN.toFixed(2)}, uMix); }
-  // Position mid-flight: interpolate, then swirl off the straight line so every particle travels a curve.
-  // (retarget() bakes the same swirl on the CPU when a transition is interrupted.)
+  vec3 jitter() { return vec3(sin(aSeed * 91.0 + uTime * 0.7), cos(aSeed * 53.0 + uTime * 0.6), sin(aSeed * 27.0 - uTime * 0.5)); }
+  // Position mid-flight. A plain morph interpolates, then swirls off the straight line so every particle travels a
+  // curve. A dive (uDive > 0) flies through: the old formation streaks outward past the camera, accelerating, and the
+  // new one rises out of a point deep ahead and slows into place; surfacing (uDive < 0) runs the same path in reverse.
+  // (retarget() bakes both paths on the CPU when a transition is interrupted: divePath above.)
   vec3 travelBetween(vec3 a, vec3 b, float p) {
-    vec3 base = mix(a, b, p);
-    float fly = sin(p * 3.14159);
-    base += vec3(sin(aSeed * 91.0 + uTime * 0.7), cos(aSeed * 53.0 + uTime * 0.6), sin(aSeed * 27.0 - uTime * 0.5)) * fly * 0.32;
-    // Burst: every particle flies straight out from the centre, each at its own reach, then gathers back in.
-    vec3 dir = base + vec3(sin(aSeed * 13.0), cos(aSeed * 17.0), sin(aSeed * 29.0)) * 0.08;
-    base += normalize(dir) * uBurst * (0.9 + aSeed * 1.9);
-    return base;
+    gFade = 1.0;
+    if (uDive == 0.0) {
+      return mix(a, b, p) + jitter() * sin(p * 3.14159) * 0.32;
+    }
+    float d = abs(uDive);
+    float far = 1.0 + ${DIVE_FAR.toFixed(1)} * d;
+    float deep = pow(${DIVE_DEEP}, d);
+    if (p < 0.5) {
+      float q = p * 2.0;
+      float k = pow(uDive > 0.0 ? far : deep, q * q);
+      if (uDive < 0.0) gFade = 1.0 - smoothstep(0.6, 1.0, q); // receding into the distance
+      return a * k + jitter() * ${DIVE_JITTER} * q * k;
+    }
+    float q = p * 2.0 - 1.0;
+    float e = 1.0 - (1.0 - q) * (1.0 - q) * (1.0 - q);
+    float k = pow(uDive > 0.0 ? deep : far, 1.0 - e);
+    if (uDive > 0.0) gFade = smoothstep(0.0, 0.3, q); // emerging from the distance
+    return b * k + jitter() * ${DIVE_JITTER} * (1.0 - q) * k;
   }
   vec3 travel(float p) { return travelBetween(aFrom, aTo, p); }`;
 
@@ -157,11 +200,14 @@ const pointVert = /* glsl */ `
     vec4 mv = modelViewMatrix * vec4(pos, 1.0);
     gl_Position = projectionMatrix * mv;
     float depth = clamp((mv.z + 8.6) / 3.2, 0.0, 1.0);
-    gl_PointSize = aSize * uSize * (0.55 + 0.65 * depth) * (1.0 + near * uAttractK * 3.0 + uHot * 0.25) * uPR * (9.0 / -mv.z);
+    float dist = max(-mv.z, 0.05);
+    // Capped, so a particle flying past the lens on a dive does not fill the screen.
+    gl_PointSize = min(aSize * uSize * (0.55 + 0.65 * depth) * (1.0 + near * uAttractK * 3.0 + uHot * 0.25) * (9.0 / dist), 46.0) * uPR;
     vec3 col = mix(aColFrom, aColTo, p);
     col = mix(col, uTint, uTintAmt);
     vCol = col + near * uAttractK * 0.9;
-    vAlpha = 0.3 + 0.7 * depth;
+    // Particles fade as they reach the lens (a dive carries them past it), and as they leave or enter the far point.
+    vAlpha = (0.3 + 0.7 * depth) * gFade * smoothstep(0.4, 2.2, dist);
   }`;
 const pointFrag = /* glsl */ `
   uniform float uAlpha;
@@ -181,12 +227,14 @@ const edgeVert = /* glsl */ `
   attribute vec3 aCol;
   varying vec3 vCol;
   varying float vDepth;
+  varying float vFade;
   void main() {
     vec3 pos = travel(progress());
     vec3 d = uAttract - pos;
     pos += d * exp(-dot(d, d) / 0.4) * uAttractK;
     vec4 mv = modelViewMatrix * vec4(pos, 1.0);
     vDepth = clamp((mv.z + 8.6) / 3.2, 0.0, 1.0);
+    vFade = gFade * smoothstep(0.4, 2.2, -mv.z);
     vCol = aCol;
     gl_Position = projectionMatrix * mv;
   }`;
@@ -195,9 +243,10 @@ const edgeFrag = /* glsl */ `
   uniform float uLight;
   varying vec3 vCol;
   varying float vDepth;
+  varying float vFade;
   void main() {
     vec3 c = mix(vCol, vCol * 0.45, uLight);
-    gl_FragColor = vec4(c, (0.05 + 0.3 * vDepth * vDepth) * uEdge);
+    gl_FragColor = vec4(c, (0.05 + 0.3 * vDepth * vDepth) * uEdge * vFade);
   }`;
 
 const pulseVert = /* glsl */ `
@@ -271,7 +320,7 @@ function Field({ control, quality, light }: { control: FieldControl; quality: Qu
   }, [forms, quality, maxEdges]);
 
   const u = useMemo(() => {
-    const shared = { uMix: { value: 1 }, uTime: { value: 0 }, uAttract: { value: new THREE.Vector3() }, uAttractK: { value: 0 }, uBurst: { value: 0 }, uLight: { value: 0 } };
+    const shared = { uMix: { value: 1 }, uTime: { value: 0 }, uAttract: { value: new THREE.Vector3() }, uAttractK: { value: 0 }, uDive: { value: 0 }, uLight: { value: 0 } };
     return {
       points: { ...shared, uPR: { value: 1 }, uSize: { value: 3.1 }, uTint: { value: new THREE.Color("#46e3ff") }, uTintAmt: { value: 0 }, uHot: { value: 0 }, uAlpha: { value: 1 } },
       edgeIn: { ...shared, uEdge: { value: 1 } },
@@ -288,7 +337,7 @@ function Field({ control, quality, light }: { control: FieldControl; quality: Qu
     for (const m of mats.current) if (m?.uniforms[name]) m.uniforms[name].value = val;
   };
 
-  const st = useRef({ current: "sphere" as FormationId, x: 1, v: 0, t0: 0, utime: 0, bAge: 9, bAmp: 0, burst: 0, tint: 0, hot: 0, attractK: 0, rx: 0.28, ry: 0, cx: 0, cy: 0, ppu: 0, placed: false, alpha: 1, sec: 0, kick: 0, labels: 0 });
+  const st = useRef({ current: "sphere" as FormationId, x: 1, v: 0, t0: 0, utime: 0, dive: 0, tint: 0, hot: 0, attractK: 0, rx: 0.28, ry: 0, cx: 0, cy: 0, ppu: 0, placed: false, alpha: 1, sec: 0, kick: 0, labels: 0 });
   const tmp = useMemo(
     () => ({ v: new THREE.Vector3(), ray: new THREE.Raycaster(), ndc: new THREE.Vector2(), plane: new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), hit: new THREE.Vector3(), color: new THREE.Color(), base: new THREE.Color("#46e3ff"), white: new THREE.Color(1, 1, 1) }),
     [],
@@ -319,14 +368,27 @@ function Field({ control, quality, light }: { control: FieldControl; quality: Qu
         af.set(at.subarray(i4, i4 + 4), i4);
         continue;
       }
-      // Interrupted mid-flight: bake exactly what is on screen (both orbits and the swirl) into a still start.
+      // Interrupted mid-flight: bake exactly what is on screen (both orbits, and the swirl or the dive) into a still
+      // start.
       orbitPoint(pf, of, af, i, t, a);
       orbitPoint(pt, ot, at, i, t, b);
-      const fly = Math.sin(p * Math.PI) * 0.32;
       const sd = g.seed[i];
-      pf[i3] = a[0] + (b[0] - a[0]) * p + Math.sin(sd * 91 + t * 0.7) * fly;
-      pf[i3 + 1] = a[1] + (b[1] - a[1]) * p + Math.cos(sd * 53 + t * 0.6) * fly;
-      pf[i3 + 2] = a[2] + (b[2] - a[2]) * p + Math.sin(sd * 27 - t * 0.5) * fly;
+      const jx = Math.sin(sd * 91 + t * 0.7);
+      const jy = Math.cos(sd * 53 + t * 0.6);
+      const jz = Math.sin(sd * 27 - t * 0.5);
+      if (s.dive === 0) {
+        const fly = Math.sin(p * Math.PI) * 0.32;
+        pf[i3] = a[0] + (b[0] - a[0]) * p + jx * fly;
+        pf[i3 + 1] = a[1] + (b[1] - a[1]) * p + jy * fly;
+        pf[i3 + 2] = a[2] + (b[2] - a[2]) * p + jz * fly;
+      } else {
+        const [k, second, q] = divePath(p, s.dive);
+        const src = second ? b : a;
+        const j = DIVE_JITTER * (second ? 1 - q : q) * k;
+        pf[i3] = src[0] * k + jx * j;
+        pf[i3 + 1] = src[1] * k + jy * j;
+        pf[i3 + 2] = src[2] * k + jz * j;
+      }
       for (let c = 0; c < 3; c++) {
         cf[i3 + c] += (ct[i3 + c] - cf[i3 + c]) * p;
         ff[i3 + c] += (ft[i3 + c] - ff[i3 + c]) * p;
@@ -381,6 +443,8 @@ function Field({ control, quality, light }: { control: FieldControl; quality: Qu
     s.current = next;
     s.x = control.reduce ? 1 : 0;
     s.v = 0;
+    s.dive = control.reduce ? 0 : control.dive;
+    control.dive = 0;
     invalidate();
   };
 
@@ -417,18 +481,8 @@ function Field({ control, quality, light }: { control: FieldControl; quality: Qu
       s.x += s.v * dt;
     }
     const morphing = Math.abs(1 - s.x) > 0.002 || Math.abs(s.v) > 0.002;
-
-    // Burst: a fast push outward, then the particles gather into the new formation as it decays.
-    if (control.burst > 0) {
-      if (!control.reduce) {
-        s.bAmp = control.burst;
-        s.bAge = 0;
-        for (const p of g.pulses) p.e = -1;
-      }
-      control.burst = 0;
-    }
-    s.bAge += dt;
-    s.burst = s.bAmp * smooth(0, 0.2, s.bAge) * (1 - smooth(0.28, 1.45, s.bAge));
+    // Mid-dive the connections stretch through the camera; no pulses run on them until the formation has landed.
+    const diving = s.dive !== 0 && s.x < 0.9;
 
     // Reduced motion renders on demand: every eased value lands at once.
     const snap = control.reduce;
@@ -462,6 +516,10 @@ function Field({ control, quality, light }: { control: FieldControl; quality: Qu
     const tx = fr.x + fr.w / 2;
     const ty = fr.y + fr.h / 2;
     if (!s.placed) Object.assign(s, { cx: tx, cy: ty, ppu: ppuT, placed: true });
+    if (control.from) {
+      Object.assign(s, { cx: control.from.x, cy: control.from.y, ppu: Math.max(20, control.from.r / forms.sphere.ext[0]) });
+      control.from = null;
+    }
     s.cx += (tx - s.cx) * ease(2.6);
     s.cy += (ty - s.cy) * ease(2.6);
     s.ppu += (ppuT - s.ppu) * ease(2.6);
@@ -513,7 +571,7 @@ function Field({ control, quality, light }: { control: FieldControl; quality: Qu
       if (un.uTime && !snap) un.uTime.value = t;
       if (un.uAttract && control.point) (un.uAttract.value as THREE.Vector3).copy(tmp.hit);
       if (un.uAttractK) un.uAttractK.value = s.attractK;
-      if (un.uBurst) un.uBurst.value = s.burst;
+      if (un.uDive) un.uDive.value = s.dive;
       if (un.uLight) un.uLight.value = light ? 1 : 0;
     }
     const pm = mats.current[0];
@@ -525,7 +583,9 @@ function Field({ control, quality, light }: { control: FieldControl; quality: Qu
     }
     const x = Math.min(1, Math.max(0, s.x));
     if (mats.current[1]) mats.current[1].uniforms.uEdge.value = ((s.current === "sphere" ? 0.8 : 0.6) + 0.6 * s.hot) * x * x * s.alpha;
-    if (mats.current[2]) mats.current[2].uniforms.uEdge.value = 0.55 * (1 - x) * (1 - x) * s.alpha;
+    // Old connections fade as the new ones form; on a dive they flare first, stretched into streaks past the camera.
+    const streak = s.dive !== 0 ? 0.5 * Math.sin(Math.PI * x) * (1 - x) : 0;
+    if (mats.current[2]) mats.current[2].uniforms.uEdge.value = (0.55 * (1 - x) * (1 - x) + streak) * s.alpha;
     // Pulses take the company's accent inside a formation, the hovered card's on the sphere.
     if (mats.current[3]) {
       const pc = mats.current[3].uniforms.uColor.value as THREE.Color;
@@ -540,7 +600,7 @@ function Field({ control, quality, light }: { control: FieldControl; quality: Qu
     const to = g.geo.attributes.aTo.array as Float32Array;
     const from = g.geo.attributes.aFrom.array as Float32Array;
     const rate = snap ? 0 : 3 + s.hot * 14 + s.kick * 18 + (morphing ? 26 * Math.sin(Math.PI * x) : 0);
-    if (E > 0 && s.burst < 0.05 && Math.random() < dt * rate) {
+    if (E > 0 && !diving && Math.random() < dt * rate) {
       const slot = g.pulses.find((p) => p.e < 0);
       const routes = forms[s.current].routes;
       const e = routes.length && Math.random() < 0.7 ? routes[Math.floor(Math.random() * routes.length)] : Math.floor(Math.random() * E);

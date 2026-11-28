@@ -567,6 +567,7 @@ a {
 
 /* ---------- Thesis moment (pinned, words light up with scroll) ---------- */
 .thesis-word {
+  white-space: nowrap;
   /* Unlit words stay readable: >= 3:1 large-text contrast in both themes. */
   color: color-mix(in srgb, var(--paper) 50%, var(--ink));
   transition: color 240ms var(--ease-act);
@@ -577,12 +578,77 @@ a {
 .thesis-word.key.on {
   color: var(--signal);
 }
+/* The opening sentence under the statement: body-size text, so its unlit state stays at the dim text colour (AA). */
+.thesis-word.lead {
+  color: var(--paper-dim);
+}
+.thesis-word.lead.on {
+  color: var(--paper);
+}
 @media (prefers-reduced-motion: reduce) {
   .thesis-word {
     color: var(--paper);
   }
   .thesis-word.key {
     color: var(--signal);
+  }
+}
+/* The approach in three parts, then the four-beat close. */
+.thesis-parts {
+  display: grid;
+  gap: 40px;
+  padding-top: 40px;
+  border-top: 1px solid var(--rule);
+}
+.thesis-parts > li > p:last-child {
+  max-width: 46ch;
+  font-size: 17px;
+  line-height: 1.6;
+}
+@media (min-width: 900px) {
+  .thesis-parts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 56px;
+  }
+}
+.thesis-beats {
+  display: grid;
+  margin-top: 88px;
+  border-top: 1px solid var(--rule);
+}
+.thesis-beat {
+  display: block;
+  padding: 22px 0;
+  border-bottom: 1px solid var(--rule);
+  font: 350 clamp(28px, 3.2vw, 46px) / 1.08 var(--font-display);
+  letter-spacing: -0.02em;
+  font-variation-settings: "opsz" 48;
+}
+@media (min-width: 900px) {
+  .thesis-beats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    border-bottom: 1px solid var(--rule);
+  }
+  .thesis-beat {
+    padding: 28px 24px 30px;
+    border-bottom: 0;
+  }
+  .thesis-beat + .thesis-beat {
+    border-left: 1px solid var(--rule);
+  }
+  .thesis-beat:first-child {
+    padding-left: 0;
+  }
+}
+/* Each part rises in as it scrolls into view, one after another along the row (scroll-driven; none where
+   unsupported or under reduced motion). */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .thesis-rise {
+      animation: case-rise linear both;
+      animation-timeline: view();
+      animation-range: entry calc(var(--i, 0) * 12%) entry calc(220px + var(--i, 0) * 70px);
+    }
   }
 }
 
@@ -2346,15 +2412,20 @@ html.sphere-dragging * {
 }
 
 /* ---------- Experience: neural particle system with five glass cards (components/experience; §20) ---------- */
+/* The stage is out of the flow (the section keeps its room with padding), so switching it to the whole viewport for a
+   dive never moves the cards. */
 .xp {
+  --xp-stage-h: clamp(340px, 62svh, 620px);
   position: relative;
   margin-top: 40px;
+  padding-top: var(--xp-stage-h);
 }
 .xp-stage {
-  position: relative;
-  height: 62svh;
-  min-height: 340px;
-  max-height: 620px;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--xp-stage-h);
 }
 .xp-stage > div,
 .xp-stage canvas {
@@ -2392,12 +2463,11 @@ html.sphere-dragging * {
      not absolute positions, so tall cards (narrow desktops, long copy) grow the section instead of overlapping. */
   .xp {
     min-height: clamp(780px, 100svh, 940px);
+    padding-top: 0;
   }
   .xp-stage {
-    position: absolute;
     inset: 0;
     height: auto;
-    max-height: none;
   }
   .xp-cards {
     min-height: clamp(780px, 100svh, 940px);
@@ -2435,7 +2505,6 @@ html.sphere-dragging * {
   inset: 0;
   z-index: 55;
   height: auto;
-  max-height: none;
   pointer-events: none;
 }
 /* Grows with the card (the panel's clip), so the page stays visible around the card until the case study covers it. */
@@ -2535,10 +2604,35 @@ html.sphere-dragging * {
 :root[data-theme="light"] .xp-open {
   color: color-mix(in srgb, var(--xp-a) 50%, #000);
 }
-.xp[data-selected] .xp-card:not(.is-selected) {
-  opacity: 0.22;
-  transform: scale(0.94);
-  filter: blur(2px);
+/* The dive: the other cards fly out past the edges, away from the sphere (--fx/--fy, set per card on click) and
+   growing as they pass, accelerating; the section's title lifts away. Surfacing brings them back in, decelerating
+   (the base transition). */
+.xp[data-dive="in"] .xp-card:not(.is-selected) {
+  opacity: 0;
+  transform: translate3d(var(--fx, 0px), var(--fy, 0px), 0) scale(1.35);
+  filter: blur(10px);
+  transition:
+    transform 520ms cubic-bezier(0.3, 0.15, 0.75, 0.55),
+    opacity 380ms linear,
+    filter 420ms linear;
+}
+.xp-card.is-selected {
+  transform: scale(1.015);
+}
+section:has(> .wrap > .xp) > .wrap > :not(.xp) {
+  transition:
+    transform 700ms var(--ease-act),
+    opacity 500ms var(--ease-act),
+    filter 600ms var(--ease-act);
+}
+section:has(> .wrap > .xp[data-dive="in"]) > .wrap > :not(.xp) {
+  opacity: 0;
+  transform: translateY(-56px) scale(1.08);
+  filter: blur(8px);
+  transition:
+    transform 480ms cubic-bezier(0.3, 0.15, 0.75, 0.55),
+    opacity 320ms linear,
+    filter 400ms linear;
 }
 .xp-card.is-selected {
   box-shadow:
@@ -2651,8 +2745,36 @@ html.xp-open .lattice-layer {
   .xp-content {
     transition: none;
   }
-  .xp[data-selected] .xp-card:not(.is-selected) {
+  .xp[data-dive="in"] .xp-card:not(.is-selected),
+  section:has(> .wrap > .xp[data-dive="in"]) > .wrap > :not(.xp) {
     transform: none;
     filter: none;
+    transition: none;
+  }
+  .xp-card.is-selected {
+    transform: none;
+  }
+}
+
+/* Going deeper into a case study: each part of a section rises out of the depth as it scrolls into view (the page
+   and the in-place view alike). Scroll-driven, so it runs on the compositor and simply does not apply where
+   unsupported; none under reduced motion. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .case-section > .wrap > :not(h2) {
+      animation: case-rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 280px;
+    }
+  }
+}
+@keyframes case-rise {
+  from {
+    opacity: 0;
+    transform: translateY(56px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }

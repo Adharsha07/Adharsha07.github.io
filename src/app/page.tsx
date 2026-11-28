@@ -88,10 +88,12 @@ export default function Home() {
 
         <Thesis />
 
-        {/* L1 · embedding */}
-        <section id="embedding" data-layer="1" className="scroll-mt-14 overflow-x-clip py-24 sm:py-32">
+        {/* L1 · pretraining: twelve years of work are what the rest of the pass runs on */}
+        <section id="pretraining" data-layer="1" className="scroll-mt-14 overflow-x-clip py-24 sm:py-32">
+          {/* The section's earlier address, so links to /#embedding still land here. */}
+          <span id="embedding" className="block scroll-mt-14" aria-hidden="true" />
           <div className="wrap">
-            <LayerHeader index={1} name="embedding" shape="[case_studies=5, years=2014–2026]" />
+            <LayerHeader index={1} name="pretraining" shape="[case_studies=5, years=2014–2026]" />
             <div className="grid gap-6 md:grid-cols-12">
               <h2 className="t-display-l md:col-span-7">
                 Twelve years, <em className="text-paper-dim">one trajectory.</em>
