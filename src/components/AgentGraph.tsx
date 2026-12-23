@@ -6,49 +6,32 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { runEdges, runNodes } from "@/content/systems";
 
 type NodeState = "idle" | "active" | "done" | "waiting" | "skipped" | "error";
-type FlowData = { label: string; detail: string; kind?: string; state: NodeState; vertical: boolean; selected?: boolean };
+type FlowData = { label: string; detail: string; kind?: string; state: NodeState; vertical: boolean };
 
-const stateStyle: Record<NodeState, { border: string; label: string; badge?: string }> = {
-  idle: { border: "var(--rule)", label: "var(--paper-dim)" },
-  active: { border: "var(--signal)", label: "var(--signal)", badge: "running" },
-  done: { border: "color-mix(in oklab, var(--paper) 55%, transparent)", label: "var(--paper)", badge: "done" },
-  waiting: { border: "var(--signal)", label: "var(--signal)", badge: "awaiting human" },
-  skipped: { border: "var(--rule)", label: "color-mix(in oklab, var(--paper-dim) 55%, transparent)" },
-  error: { border: "var(--error)", label: "var(--error)", badge: "failed" },
-};
+const BADGE: Partial<Record<NodeState, string>> = { active: "running", done: "done", waiting: "awaiting human", error: "failed" };
+const SIDES = ["Left", "Right", "Top", "Bottom"] as const;
 
+/** One step of the run: a lit glass card. The human approval step is warm, fallbacks dashed (styles: .flow-node). */
 function StepNodeView({ data }: NodeProps<Node<FlowData>>) {
-  const s = stateStyle[data.state];
-  const pulse = data.state === "active" || data.state === "waiting";
+  const badge = BADGE[data.state];
   return (
-    <div
-      className="w-[176px] border bg-ink px-3 py-2.5 transition-[border-color,box-shadow] duration-300"
-      style={{
-        borderColor: data.selected ? "var(--signal)" : s.border,
-        borderStyle: data.kind === "fallback" ? "dashed" : "solid",
-        boxShadow: pulse ? "0 0 0 3px var(--signal-dim)" : "none",
-      }}
-    >
-      <Handle type="target" position={data.vertical ? Position.Top : Position.Left} className="!size-1.5 !border-0 !bg-rule" />
-      <div className="flex items-center justify-between gap-2">
-        <span className="font-mono text-[12px] leading-tight" style={{ color: s.label }}>
-          {data.label}
+    <div className={`flow-node is-${data.state} kind-${data.kind ?? "step"} ${data.vertical ? "" : "is-wide"}`}>
+      {SIDES.map((side) => (
+        <span key={side}>
+          <Handle type="target" id={`t${side[0]}`} position={Position[side]} className="archf-handle" />
+          <Handle type="source" id={`s${side[0]}`} position={Position[side]} className="archf-handle" />
         </span>
+      ))}
+      <div className="flex items-center justify-between gap-2">
+        <span className="flow-label">{data.label}</span>
         {data.kind === "human" && (
-          <span className="font-mono text-[10px] text-paper-dim" aria-hidden>
+          <span className="flow-chip" aria-hidden>
             HITL
           </span>
         )}
       </div>
-      <p className="mt-1 text-[11.5px] leading-snug text-paper-dim">{data.detail}</p>
-      {s.badge && <p className="mt-1.5 font-mono text-[10px] uppercase tracking-wider" style={{ color: s.label }}>{s.badge}</p>}
-      <Handle type="source" position={data.vertical ? Position.Bottom : Position.Right} className="!size-1.5 !border-0 !bg-rule" />
-      {data.kind !== "fallback" && (
-        <Handle id="down" type="source" position={data.vertical ? Position.Right : Position.Bottom} className="!size-1.5 !border-0 !bg-rule" />
-      )}
-      {data.kind === "fallback" && (
-        <Handle id="in-side" type="target" position={data.vertical ? Position.Left : Position.Top} className="!size-1.5 !border-0 !bg-rule" />
-      )}
+      <p className="flow-detail">{data.detail}</p>
+      {badge && <p className="flow-badge">{badge}</p>}
     </div>
   );
 }
@@ -56,7 +39,7 @@ function StepNodeView({ data }: NodeProps<Node<FlowData>>) {
 const nodeTypes = { step: StepNodeView };
 
 /** Edge that sends a signal dot along its path while live; it runs a few passes, then rests. */
-type PulseData = { live?: boolean; color?: string; passes?: number };
+type PulseData = { live?: boolean; idle?: boolean; i?: number; color?: string; passes?: number };
 function PulseEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, style, data, label, labelStyle, labelBgStyle }: EdgeProps<Edge<PulseData>>) {
   const [path, lx, ly] = getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition });
   const reduce = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -64,8 +47,13 @@ function PulseEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, tar
     <>
       <BaseEdge id={id} path={path} style={style} label={label} labelX={lx} labelY={ly} labelStyle={labelStyle} labelBgStyle={labelBgStyle} />
       {data?.live && !reduce && (
-        <circle r={3} fill={data.color ?? "var(--signal)"}>
+        <circle r={4} fill={data.color ?? "var(--signal)"} className="flow-dot">
           <animateMotion dur="1.1s" repeatCount={data.passes ?? 3} path={path} fill="freeze" />
+        </circle>
+      )}
+      {data?.idle && !reduce && (
+        <circle r={2.6} fill="var(--signal)" opacity={0.8} className="flow-dot">
+          <animateMotion dur="2.6s" repeatCount="indefinite" path={path} begin={`-${((data.i ?? 0) * 0.55) % 2.6}s`} />
         </circle>
       )}
     </>
@@ -90,12 +78,31 @@ function useVertical(ref: React.RefObject<HTMLDivElement | null>) {
 
 const MAIN = ["request", "load_context", "score", "retrieve", "narrate", "recommend", "approval", "finalize"];
 
+const COL = 268;
+const ROW = 168;
 function runPositions(vertical: boolean): Record<string, { x: number; y: number }> {
   const pos: Record<string, { x: number; y: number }> = {};
-  MAIN.forEach((id, i) => (pos[id] = vertical ? { x: 0, y: i * 118 } : { x: i * 208, y: 0 }));
-  pos.bm25 = vertical ? { x: 220, y: 3.5 * 118 } : { x: 3.5 * 208, y: 150 };
-  pos.template = vertical ? { x: 220, y: 4.5 * 118 } : { x: 4.5 * 208, y: 150 };
+  if (vertical) {
+    MAIN.forEach((id, i) => (pos[id] = { x: 0, y: i * 118 }));
+    pos.bm25 = { x: 220, y: 3.5 * 118 };
+    pos.template = { x: 220, y: 4.5 * 118 };
+    return pos;
+  }
+  MAIN.forEach((id, i) => (pos[id] = i < 4 ? { x: i * COL, y: 0 } : { x: (7 - i) * COL, y: ROW }));
+  pos.bm25 = { x: 4 * COL, y: ROW / 2 };
+  pos.template = { x: 2.5 * COL, y: ROW * 1.85 };
   return pos;
+}
+
+/** Which sides an edge leaves and enters by (handle ids: s/t + L, R, T, B). */
+function sides(a: string, b: string, vertical: boolean): [string, string] {
+  const fallback: Record<string, [string, string]> = vertical
+    ? { "retrieve-bm25": ["sR", "tT"], "bm25-narrate": ["sB", "tR"], "narrate-template": ["sR", "tT"], "template-recommend": ["sB", "tR"] }
+    : { "retrieve-bm25": ["sR", "tT"], "bm25-narrate": ["sB", "tR"], "narrate-template": ["sB", "tR"], "template-recommend": ["sL", "tB"] };
+  const hit = fallback[`${a}-${b}`];
+  if (hit) return hit;
+  if (vertical || a === "retrieve") return ["sB", "tT"];
+  return MAIN.indexOf(a) < 3 ? ["sR", "tL"] : ["sL", "tR"];
 }
 
 export function AgentRun() {
@@ -182,24 +189,30 @@ export function AgentRun() {
     selectable: false,
     focusable: false,
   }));
-  const edges: Edge[] = runEdges.map(([a, b]) => {
+  const edges: Edge[] = runEdges.map(([a, b], i) => {
     const sa = states[a];
     const sb = states[b];
     const live = (sa === "done" || sa === "error") && (sb === "active" || sb === "waiting" || sb === "done");
     const toFallback = b === "bm25" || b === "template";
     const fromFallback = a === "bm25" || a === "template";
+    const side = toFallback || fromFallback;
+    const [sourceHandle, targetHandle] = sides(a, b, vertical);
     return {
       id: `${a}-${b}`,
       source: a,
       target: b,
-      sourceHandle: toFallback ? "down" : undefined,
-      targetHandle: toFallback ? "in-side" : undefined,
+      sourceHandle,
+      targetHandle,
       type: "pulse",
-      data: { live: live && sb === "active", color: toFallback || fromFallback ? "var(--error)" : "var(--signal)", passes: 6 },
+      data: { live: live && sb === "active", idle: phase === "idle" && !side, i, color: side ? "var(--error)" : "var(--signal)", passes: 6 },
       style: {
-        stroke: live ? (toFallback || fromFallback ? "var(--error)" : "var(--signal)") : "var(--rule)",
-        strokeDasharray: toFallback || fromFallback ? "4 4" : undefined,
-        strokeWidth: live ? 1.6 : 1.1,
+        stroke: live
+          ? side
+            ? "var(--error)"
+            : "var(--signal)"
+          : `color-mix(in oklab, ${side ? "var(--paper-dim)" : "var(--signal)"} ${side ? 45 : 50}%, transparent)`,
+        strokeDasharray: side ? "5 5" : undefined,
+        strokeWidth: live ? 2.2 : 1.5,
       },
     };
   });
@@ -228,7 +241,7 @@ export function AgentRun() {
         )}
       </div>
 
-      <div ref={box} className="relative mt-6 border border-rule bg-ink/70" style={{ height: vertical ? 960 : 300 }}>
+      <div ref={box} className="flow-box relative mt-6" style={{ height: vertical ? 960 : 460 }}>
         <ReactFlow
           key={vertical ? "v" : "h"}
           nodes={nodes}
@@ -252,7 +265,7 @@ export function AgentRun() {
           aria-label="Investigation agent workflow"
         />
         {phase === "waiting" && (
-          <div className="absolute inset-x-3 bottom-3 flex flex-wrap items-center gap-3 border border-signal bg-ink px-4 py-3 sm:inset-x-auto sm:right-3">
+          <div className="absolute inset-x-3 bottom-3 flex flex-wrap items-center gap-3 rounded-2xl border border-signal bg-ink px-4 py-3 sm:inset-x-auto sm:left-3">
             <span className="t-data text-signal">Human approval required</span>
             <button type="button" className="btn btn-primary !min-h-10 !py-2" onClick={() => decide(true)}>
               Approve

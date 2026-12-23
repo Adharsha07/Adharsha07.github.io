@@ -96,16 +96,14 @@ export default function Thesis() {
       </div>
 
       <div className="wrap relative pb-24 sm:pb-32">
-        <ol className="thesis-parts">
+        <div className="thesis-parts">
           {PARTS.map(([label, text], i) => (
-            <li key={label} className="thesis-rise" style={{ "--i": i } as React.CSSProperties}>
-              <p className="t-label">
-                <span className="text-signal">0{i + 1}</span> · {label}
-              </p>
-              <p className="mt-4 text-paper-dim">{text}</p>
-            </li>
+            <div key={label} className="thesis-part thesis-rise" style={{ "--i": i } as React.CSSProperties}>
+              <h3 className="thesis-part-title">{label}</h3>
+              <p>{text}</p>
+            </div>
           ))}
-        </ol>
+        </div>
         <p className="thesis-beats">
           {BEATS.map(([lead, key], i) => (
             <span key={key} className="thesis-beat thesis-rise" style={{ "--i": i } as React.CSSProperties}>

@@ -4,6 +4,7 @@ import Lattice from "@/components/Lattice";
 import ProjectList from "@/components/ProjectList";
 import LiquidGlassRuntime from "@/components/LiquidGlassRuntime";
 import NameCard from "@/components/NameCard";
+import OutputLayer from "@/components/OutputLayer";
 import SphereCursor from "@/components/SphereCursor";
 import SphereFallback from "@/components/SphereFallback";
 import { ArrowDown, ArrowRight, ArrowUpRight } from "@/components/Icons";
@@ -170,7 +171,8 @@ export default function Home() {
         <section id="output" data-layer="5" className="scroll-mt-14 pt-24 pb-12 sm:pt-32">
           <div className="wrap">
             <LayerHeader index={5} name="output" shape="[channels=3]" />
-            <div>
+            <div className="lg:grid lg:grid-cols-12 lg:items-center lg:gap-10">
+              <div className="lg:col-span-7">
               <h2 className="t-display-xl max-w-[12ch]">
                 The pass ends <em className="text-paper-dim">here.</em>
               </h2>
@@ -178,20 +180,24 @@ export default function Home() {
                 Building agentic or generative AI that has to work in production? I&apos;d like to hear about it.
               </p>
               <div className="mt-10 flex flex-wrap gap-3">
-                <a href={`mailto:${profile.email}`} className="btn btn-primary">
+                <a href={`mailto:${profile.email}`} className="btn btn-primary" data-ch="email">
                   {profile.email} <ArrowRight />
                 </a>
-                <a href={profile.linkedin} className="btn" target="_blank" rel="noopener noreferrer me">
+                <a href={profile.linkedin} className="btn" target="_blank" rel="noopener noreferrer me" data-ch="linkedin">
                   LinkedIn <ArrowUpRight className="up" />
                   <span className="sr-only"> (opens in a new tab)</span>
                 </a>
-                <a href={profile.github} className="btn" target="_blank" rel="noopener noreferrer me">
+                <a href={profile.github} className="btn" target="_blank" rel="noopener noreferrer me" data-ch="github">
                   GitHub <ArrowUpRight className="up" />
                   <span className="sr-only"> (opens in a new tab)</span>
                 </a>
                 <a href={profile.resumePdf} className="btn" download>
                   Download Resume <ArrowDown className="down" />
                 </a>
+              </div>
+              </div>
+              <div className="mt-14 hidden max-w-[520px] md:block lg:col-span-5 lg:mt-0 lg:max-w-none">
+                <OutputLayer />
               </div>
             </div>
             <footer className="t-data mt-28 flex flex-wrap justify-between gap-4 border-t border-rule pt-6 text-paper-dim">

@@ -7,7 +7,7 @@ import type { EdgeState, NodeState } from "./ArchFlow";
 
 const ArchFlow = dynamic(() => import("./ArchFlow"), { ssr: false });
 
-const ROW_H = 118;
+const ROW_H = 126; // ArchFlow's row height
 
 /**
  * Interactive, conceptual system architecture. Wide screens get a React Flow diagram (lazy-loaded into a box whose
@@ -19,6 +19,8 @@ export default function CaseArchitecture({ c }: { c: CaseStudy }) {
   const { nodes, edges, trace } = c.architecture;
   const [selected, setSelected] = useState<string>(trace[0]);
   const [step, setStep] = useState<number | null>(null);
+  // Until someone picks or traces, the whole architecture stands lit; the fading only answers their choice.
+  const [touched, setTouched] = useState(false);
   const [wide, setWide] = useState(false);
   const [reduce, setReduce] = useState(false);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -49,6 +51,7 @@ export default function CaseArchitecture({ c }: { c: CaseStudy }) {
   };
   const startTrace = () => {
     stopTrace();
+    setTouched(true);
     let k = 0;
     setStep(0);
     setSelected(trace[0]);
@@ -66,6 +69,7 @@ export default function CaseArchitecture({ c }: { c: CaseStudy }) {
   };
   const pick = (id: string) => {
     stopTrace();
+    setTouched(true);
     setSelected(id);
   };
 
@@ -86,6 +90,7 @@ export default function CaseArchitecture({ c }: { c: CaseStudy }) {
       return "dim";
     }
     if (id === selected) return "sel";
+    if (!touched) return "idle";
     return neighbours.all.has(id) ? "near" : "dim";
   };
   const edgeState = (e: ArchEdge): EdgeState => {
@@ -95,7 +100,8 @@ export default function CaseArchitecture({ c }: { c: CaseStudy }) {
       if (a >= 0 && b === a + 1 && b <= (step ?? 0)) return "on";
       return "dim";
     }
-    return e.from === selected || e.to === selected ? "on" : "dim";
+    if (e.from === selected || e.to === selected) return "on";
+    return touched ? "dim" : "idle";
   };
 
   const ordered = [...nodes].sort((p, q) => p.col - q.col || p.row - q.row);

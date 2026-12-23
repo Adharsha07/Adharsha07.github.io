@@ -8,8 +8,8 @@ import type { ArchEdge, ArchNode } from "@/content/caseStudies";
 export type NodeState = "idle" | "sel" | "near" | "done" | "dim";
 export type EdgeState = "idle" | "on" | "dim";
 
-const COL_W = 214;
-const ROW_H = 118;
+const COL_W = 214; // with 164px nodes, a 50px gap: room for the edge labels
+const ROW_H = 126; // CaseArchitecture reserves the diagram's height with the same number
 
 const KIND_LABEL: Record<ArchNode["kind"], string> = {
   source: "Source",
@@ -111,7 +111,7 @@ export default function ArchFlow({
       nodeTypes={nodeTypes}
       edgeTypes={edgeTypes}
       fitView
-      fitViewOptions={{ padding: 0.06 }}
+      fitViewOptions={{ padding: 0.045 }}
       onNodeClick={(_, n) => onSelect(n.id)}
       nodesDraggable={false}
       nodesConnectable={false}

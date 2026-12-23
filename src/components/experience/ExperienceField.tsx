@@ -271,11 +271,32 @@ const pulseFrag = /* glsl */ `
     gl_FragColor = vec4(c, (core + glow) * vLife);
   }`;
 
+// A soft nebula with a bright core behind the network: the formation's colour, gathered at its centre. One quad.
+const glowVert = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }`;
+const glowFrag = /* glsl */ `
+  uniform vec3 uColor;
+  uniform float uAlpha;
+  uniform float uLight;
+  varying vec2 vUv;
+  void main() {
+    float d = length(vUv - 0.5) * 2.0;
+    float halo = pow(max(0.0, 1.0 - d), 2.2);
+    float core = pow(max(0.0, 1.0 - d * 3.4), 2.4);
+    vec3 c = mix(mix(uColor, vec3(1.0), core * 0.5), uColor * 0.6, uLight);
+    gl_FragColor = vec4(c, (halo * 0.42 + core * 0.5) * uAlpha * mix(1.0, 0.35, uLight));
+  }`;
+
 function Field({ control, quality, light }: { control: FieldControl; quality: Quality; light: boolean }) {
   const camera = useThree((st) => st.camera);
   const canvas = useThree((st) => st.gl.domElement);
   const invalidate = useThree((st) => st.invalidate);
   const group = useRef<THREE.Group>(null);
+  const glow = useRef<THREE.Mesh>(null);
   const forms = useMemo(() => buildFormations(quality.n, quality.m), [quality]);
   const maxEdges = useMemo(() => Math.max(...Object.values(forms).map((f) => f.edges.length / 2)), [forms]);
 
@@ -322,10 +343,11 @@ function Field({ control, quality, light }: { control: FieldControl; quality: Qu
   const u = useMemo(() => {
     const shared = { uMix: { value: 1 }, uTime: { value: 0 }, uAttract: { value: new THREE.Vector3() }, uAttractK: { value: 0 }, uDive: { value: 0 }, uLight: { value: 0 } };
     return {
-      points: { ...shared, uPR: { value: 1 }, uSize: { value: 3.1 }, uTint: { value: new THREE.Color("#46e3ff") }, uTintAmt: { value: 0 }, uHot: { value: 0 }, uAlpha: { value: 1 } },
+      points: { ...shared, uPR: { value: 1 }, uSize: { value: 3.45 }, uTint: { value: new THREE.Color("#46e3ff") }, uTintAmt: { value: 0 }, uHot: { value: 0 }, uAlpha: { value: 1 } },
       edgeIn: { ...shared, uEdge: { value: 1 } },
       edgeOut: { ...shared, uEdge: { value: 0 } },
       pulse: { uPR: { value: 1 }, uColor: { value: new THREE.Color("#e6eeff") }, uLight: { value: 0 } },
+      glow: { uColor: { value: new THREE.Color("#46e3ff") }, uAlpha: { value: 0 }, uLight: { value: 0 } },
     };
   }, []);
 
@@ -339,7 +361,7 @@ function Field({ control, quality, light }: { control: FieldControl; quality: Qu
 
   const st = useRef({ current: "sphere" as FormationId, x: 1, v: 0, t0: 0, utime: 0, dive: 0, tint: 0, hot: 0, attractK: 0, rx: 0.28, ry: 0, cx: 0, cy: 0, ppu: 0, placed: false, alpha: 1, sec: 0, kick: 0, labels: 0 });
   const tmp = useMemo(
-    () => ({ v: new THREE.Vector3(), ray: new THREE.Raycaster(), ndc: new THREE.Vector2(), plane: new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), hit: new THREE.Vector3(), color: new THREE.Color(), base: new THREE.Color("#46e3ff"), white: new THREE.Color(1, 1, 1) }),
+    () => ({ v: new THREE.Vector3(), ray: new THREE.Raycaster(), ndc: new THREE.Vector2(), plane: new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), hit: new THREE.Vector3(), color: new THREE.Color(), base: new THREE.Color("#46e3ff"), white: new THREE.Color(1, 1, 1), glow: new THREE.Color(), sphereGlow: new THREE.Color("#5a8cff") }),
     [],
   );
 
@@ -582,7 +604,20 @@ function Field({ control, quality, light }: { control: FieldControl; quality: Qu
       pm.uniforms.uAlpha.value = s.alpha;
     }
     const x = Math.min(1, Math.max(0, s.x));
-    if (mats.current[1]) mats.current[1].uniforms.uEdge.value = ((s.current === "sphere" ? 0.8 : 0.6) + 0.6 * s.hot) * x * x * s.alpha;
+    // The nebula sits where the formation is (facing the camera, not turning with it), sized to it; a dive flares it.
+    const gm = mats.current[4];
+    if (glow.current && gm) {
+      const [gx, gy] = forms[s.current].ext;
+      const size = s.ppu * wpp * Math.max(gx, gy) * 3.1;
+      glow.current.position.set(grp.position.x, grp.position.y, -0.02);
+      glow.current.scale.set(size, size, 1);
+      if (s.current === "sphere") tmp.glow.copy(hovering ? tmp.color : tmp.sphereGlow);
+      else tmp.glow.set(ACCENT[s.current]);
+      (gm.uniforms.uColor.value as THREE.Color).lerp(tmp.glow, ease(2.5));
+      const flare = s.dive !== 0 ? 0.7 * Math.sin(Math.PI * x) : 0;
+      gm.uniforms.uAlpha.value = ((s.current === "sphere" ? 0.62 : 0.42) + 0.12 * s.hot + flare) * s.alpha;
+    }
+    if (mats.current[1]) mats.current[1].uniforms.uEdge.value = ((s.current === "sphere" ? 1.2 : 0.72) + 0.6 * s.hot) * x * x * s.alpha;
     // Old connections fade as the new ones form; on a dive they flare first, stretched into streaks past the camera.
     const streak = s.dive !== 0 ? 0.5 * Math.sin(Math.PI * x) * (1 - x) : 0;
     if (mats.current[2]) mats.current[2].uniforms.uEdge.value = (0.55 * (1 - x) * (1 - x) + streak) * s.alpha;
@@ -650,6 +685,11 @@ function Field({ control, quality, light }: { control: FieldControl; quality: Qu
 
   const blending = light ? THREE.NormalBlending : THREE.AdditiveBlending;
   return (
+    <>
+    <mesh ref={glow} renderOrder={-1} frustumCulled={false}>
+      <planeGeometry args={[1, 1]} />
+      <shaderMaterial key={`g${light}`} ref={reg(4)} vertexShader={glowVert} fragmentShader={glowFrag} uniforms={u.glow} transparent depthWrite={false} depthTest={false} blending={blending} />
+    </mesh>
     <group ref={group}>
       <lineSegments geometry={g.edgeOut} frustumCulled={false}>
         <shaderMaterial key={`o${light}`} ref={reg(2)} vertexShader={edgeVert} fragmentShader={edgeFrag} uniforms={u.edgeOut} transparent depthWrite={false} blending={blending} />
@@ -665,6 +705,7 @@ function Field({ control, quality, light }: { control: FieldControl; quality: Qu
       </points>
       <PixelRatio set={(v) => setAll("uPR", v)} />
     </group>
+    </>
   );
 }
 

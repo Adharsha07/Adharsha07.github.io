@@ -12,6 +12,7 @@
   --signal-dim: #46e3ff2e;
   --signal-2: #9d8cff;
   --error: #ff7a95;
+  --warm: #ffcf85;
   --on-signal: #03101f;
   --glow: 0 0 0 1px #46e3ff55, 0 8px 32px -8px #46e3ff66;
   --ease-act: cubic-bezier(0.16, 1, 0.3, 1);
@@ -30,6 +31,7 @@
   --signal-dim: #3a53721f;
   --signal-2: #675c9c;
   --error: #a8243a;
+  --warm: #8a5a0a;
   --on-signal: #ffffff;
   --glow: 0 0 0 1px #3a537233, 0 10px 30px -12px #1d2a3a40;
   color-scheme: light;
@@ -737,10 +739,18 @@ a {
   padding-top: 40px;
   border-top: 1px solid var(--rule);
 }
-.thesis-parts > li > p:last-child {
-  max-width: 46ch;
-  font-size: 17px;
-  line-height: 1.6;
+.thesis-part > p {
+  max-width: 44ch;
+  margin-top: 14px;
+  font-size: 18px;
+  line-height: 1.62;
+  color: color-mix(in srgb, var(--paper) 80%, var(--ink));
+}
+.thesis-part-title {
+  font: 400 clamp(26px, 2.4vw, 34px) / 1.1 var(--font-display);
+  letter-spacing: -0.01em;
+  font-variation-settings: "opsz" 36;
+  color: var(--paper);
 }
 @media (min-width: 900px) {
   .thesis-parts {
@@ -789,6 +799,186 @@ a {
   }
 }
 
+/* L3 agent workflow: lit glass steps on a soft dot grid (components/AgentGraph.tsx) */
+.flow-box {
+  overflow: hidden;
+  border-radius: 20px;
+  border: 1px solid color-mix(in srgb, var(--signal) 18%, var(--rule));
+  background:
+    radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--paper) 9%, transparent) 1px, transparent 0) 0 0 / 22px 22px,
+    radial-gradient(70% 80% at 55% 45%, color-mix(in srgb, var(--signal) 9%, transparent), transparent 75%),
+    color-mix(in srgb, var(--ink) 82%, transparent);
+}
+.flow-node {
+  width: 186px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--signal) 34%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--signal) 10%, var(--ink-2)), var(--ink-2));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 12px 26px -18px rgba(0, 0, 0, 0.8);
+  transition:
+    border-color 300ms,
+    box-shadow 300ms,
+    opacity 300ms;
+}
+.flow-node.is-wide {
+  width: 232px;
+  padding: 13px 15px;
+}
+.flow-label {
+  font: 500 12.5px/1.3 var(--font-mono);
+  color: var(--paper);
+}
+.flow-node.is-wide .flow-label {
+  font-size: 14px;
+}
+.flow-detail {
+  margin-top: 5px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--paper-dim);
+}
+.flow-node.is-wide .flow-detail {
+  font-size: 12.5px;
+}
+.flow-chip {
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--warm) 60%, transparent);
+  font: 500 10px/1.5 var(--font-mono);
+  color: var(--warm);
+}
+.flow-badge {
+  margin-top: 7px;
+  font: 500 10.5px/1.3 var(--font-mono);
+  color: var(--signal);
+}
+.flow-node.kind-human {
+  border-color: color-mix(in srgb, var(--warm) 55%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--warm) 12%, var(--ink-2)), var(--ink-2));
+}
+.flow-node.kind-fallback {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--paper-dim) 55%, transparent);
+  background: color-mix(in srgb, var(--ink-2) 70%, transparent);
+}
+.flow-node.is-active,
+.flow-node.is-waiting {
+  border-style: solid;
+  border-color: var(--signal);
+  box-shadow:
+    0 0 0 3px var(--signal-dim),
+    0 0 34px -8px var(--signal);
+}
+.flow-node.is-waiting.kind-human {
+  border-color: var(--warm);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--warm) 22%, transparent),
+    0 0 36px -6px var(--warm);
+}
+.flow-node.is-waiting.kind-human .flow-badge {
+  color: var(--warm);
+}
+.flow-node.is-done {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--signal) 75%, transparent);
+}
+.flow-node.is-done .flow-badge {
+  color: var(--paper-dim);
+}
+.flow-node.is-error {
+  border-color: var(--error);
+}
+.flow-node.is-error .flow-badge {
+  color: var(--error);
+}
+.flow-node.is-skipped {
+  opacity: 0.45;
+}
+:root[data-theme="light"] .flow-node {
+  background: linear-gradient(180deg, #ffffff, #f4f6f9);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 14px 28px -22px rgba(30, 40, 55, 0.45);
+}
+:root[data-theme="light"] .flow-node.kind-human {
+  background: linear-gradient(180deg, #fffaf0, #fcf0d6);
+}
+:root[data-theme="light"] .flow-node.kind-fallback {
+  background: rgba(255, 255, 255, 0.65);
+}
+
+/* Contact: the output layer beside the links (components/OutputLayer.tsx) */
+.out-layer {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.out-in,
+.out-link {
+  fill: none;
+  stroke: var(--signal);
+  stroke-width: 1.2;
+  stroke-opacity: 0.2;
+  transition:
+    stroke-opacity 250ms,
+    stroke-width 250ms;
+}
+.out-in {
+  stroke-opacity: 0.12;
+}
+.out-hidden {
+  fill: var(--ink);
+  stroke: var(--signal);
+  stroke-width: 1.4;
+  stroke-opacity: 0.7;
+}
+.out-dot {
+  fill: var(--signal);
+}
+.out-glow {
+  fill: var(--signal);
+  opacity: 0.08;
+  transition: opacity 250ms;
+}
+.out-node {
+  fill: color-mix(in srgb, var(--signal) 12%, var(--ink));
+  stroke: var(--signal);
+  stroke-width: 1.6;
+}
+.out-core {
+  fill: var(--paper);
+}
+.out-label {
+  font: 500 17px var(--font-mono);
+  fill: var(--paper-dim);
+  transition: fill 250ms;
+}
+#output:has([data-ch="email"]:is(:hover, :focus-visible)) [data-ch-layer="email"] .out-link,
+#output:has([data-ch="linkedin"]:is(:hover, :focus-visible)) [data-ch-layer="linkedin"] .out-link,
+#output:has([data-ch="github"]:is(:hover, :focus-visible)) [data-ch-layer="github"] .out-link {
+  stroke-opacity: 0.85;
+  stroke-width: 1.8;
+}
+#output:has([data-ch="email"]:is(:hover, :focus-visible)) [data-ch-layer="email"] .out-glow,
+#output:has([data-ch="linkedin"]:is(:hover, :focus-visible)) [data-ch-layer="linkedin"] .out-glow,
+#output:has([data-ch="github"]:is(:hover, :focus-visible)) [data-ch-layer="github"] .out-glow {
+  opacity: 0.28;
+}
+#output:has([data-ch="email"]:is(:hover, :focus-visible)) [data-ch-layer="email"] .out-label,
+#output:has([data-ch="linkedin"]:is(:hover, :focus-visible)) [data-ch-layer="linkedin"] .out-label,
+#output:has([data-ch="github"]:is(:hover, :focus-visible)) [data-ch-layer="github"] .out-label {
+  fill: var(--paper);
+}
+@media (prefers-reduced-motion: reduce) {
+  .out-dot {
+    display: none;
+  }
+}
+
 /* Reserved height of the systems diagram before React Flow mounts (measured per layout) */
 .sys-placeholder {
   height: 1202px;
@@ -800,7 +990,7 @@ a {
 }
 @media (min-width: 900px) {
   .sys-placeholder {
-    height: 378px;
+    height: 538px;
   }
 }
 
@@ -2024,12 +2214,14 @@ html.sphere-dragging * {
   pointer-events: none;
 }
 .archf-node {
-  width: 178px;
-  padding: 11px 13px;
+  width: 164px;
+  padding: 12px 13px;
   border-radius: 14px;
-  border: 1px solid var(--glass-border);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.02));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  border: 1px solid color-mix(in srgb, var(--case-a) 34%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--case-a) 14%, var(--ink-2)), var(--ink-2));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 12px 26px -18px rgba(0, 0, 0, 0.8);
   display: grid;
   gap: 3px;
   transition: opacity 300ms, border-color 300ms, box-shadow 300ms;
@@ -2038,18 +2230,18 @@ html.sphere-dragging * {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0.45));
 }
 .archf-kind {
-  font: 500 10px/1.2 var(--font-mono);
+  font: 500 10.5px/1.2 var(--font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--case-text);
 }
 .archf-label {
-  font-size: 13.5px;
+  font-size: 15px;
   line-height: 1.25;
   color: var(--paper);
 }
 .archf-tech {
-  font: 11px/1.35 var(--font-mono);
+  font: 11.5px/1.4 var(--font-mono);
   color: var(--paper-dim);
 }
 .archf-node.is-sel {
@@ -2064,8 +2256,8 @@ html.sphere-dragging * {
 }
 .archf-edge path.react-flow__edge-path {
   stroke: var(--case-a);
-  stroke-opacity: 0.35;
-  stroke-width: 1.3;
+  stroke-opacity: 0.6;
+  stroke-width: 1.5;
   transition: stroke-opacity 300ms;
 }
 .archf-edge.is-on path.react-flow__edge-path {
