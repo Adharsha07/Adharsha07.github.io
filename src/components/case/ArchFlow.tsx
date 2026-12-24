@@ -1,7 +1,7 @@
 "use client";
 
 import "@xyflow/react/dist/style.css";
-import { BaseEdge, getBezierPath, Handle, Position, ReactFlow, type Edge, type EdgeProps, type Node, type NodeProps } from "@xyflow/react";
+import { BaseEdge, EdgeLabelRenderer, getBezierPath, Handle, Position, ReactFlow, type Edge, type EdgeProps, type Node, type NodeProps } from "@xyflow/react";
 import { useMemo } from "react";
 import type { ArchEdge, ArchNode } from "@/content/caseStudies";
 
@@ -54,9 +54,12 @@ function FlowEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targ
         </circle>
       )}
       {label && (
-        <text x={lx} y={ly - 6} textAnchor="middle" className="archf-elabel">
-          {label as string}
-        </text>
+        // HTML above the nodes: the gap between columns is narrower than some labels.
+        <EdgeLabelRenderer>
+          <span className={`archf-elabel is-${state}`} style={{ transform: `translate(${lx}px, ${ly - 3}px) translate(-50%, -100%)` }}>
+            {label as string}
+          </span>
+        </EdgeLabelRenderer>
       )}
     </g>
   );

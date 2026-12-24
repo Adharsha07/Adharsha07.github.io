@@ -23,15 +23,17 @@ export default function ProjectList({ projects, forms }: { projects: Project[]; 
     <ol className="mt-12 grid gap-4">
       {projects.map((p, i) => {
         const open = openId === p.id;
+        // Frosted, not refracting (no data-glass): each card's form animates, and a refraction filter reruns with it,
+        // which made the list stutter.
         return (
           <li key={p.id}>
-            <article data-glass="refract" className={`proj glass ${open ? "is-open" : ""}`} aria-labelledby={`p-${p.id}`}>
+            <article data-project={p.id} className={`proj glass ${open ? "is-open" : ""}`} aria-labelledby={`p-${p.id}`}>
               <CardBurst active={open} />
               <h3 className="m-0">
                 <button
                   type="button"
                   id={`p-${p.id}`}
-                  className="proj-hook"
+                  className={`proj-hook ${p.shot ? "has-peek" : ""}`}
                   aria-expanded={open}
                   aria-controls={`pd-${p.id}`}
                   onClick={() => {
@@ -41,17 +43,24 @@ export default function ProjectList({ projects, forms }: { projects: Project[]; 
                 >
                   <ProjectVisual className="proj-form" form={forms[p.id] ?? "lattice"} open={open} />
                   <span className="proj-head">
-                    <span className="t-data text-paper-dim">{String(i + 1).padStart(2, "0")}</span>
+                    <span className="proj-num t-data">{String(i + 1).padStart(2, "0")}</span>
                     <span className="proj-name t-heading">{p.name}</span>
                     <span className="proj-line text-paper-dim">{p.hook}</span>
-                  </span>
-                  <span className="proj-meta">
-                    <span className="proj-skill t-data">
-                      <span className="sr-only">Main skill: </span>
-                      {p.mainSkill}
+                    <span className="proj-meta">
+                      <span className="proj-skill t-data">
+                        <span className="sr-only">Main skill: </span>
+                        {p.mainSkill}
+                      </span>
+                      <span className="t-data text-paper-dim">{p.status}</span>
                     </span>
-                    <span className="t-data text-paper-dim">{p.status}</span>
                   </span>
+                  {/* A glimpse of the running app; the full screenshot, with its description, is in the overview. */}
+                  {p.shot && (
+                    <span className="proj-peek" aria-hidden>
+                      {/* eslint-disable-next-line @next/next/no-img-element -- static export with unoptimized images */}
+                      <img src={`${BASE}/projects/${p.shot.file}`} alt="" width={1200} height={750} loading="lazy" decoding="async" />
+                    </span>
+                  )}
                   <span className="proj-toggle t-data" aria-hidden>
                     {open ? "Close" : "Open"}
                     <span className="proj-plus" />

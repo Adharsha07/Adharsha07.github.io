@@ -226,7 +226,7 @@ export default function ArchitectureMap() {
             </defs>
 
             {boundaries.map((b) => (
-              <g key={b.id} className="arch-boundary" aria-hidden="true">
+              <g key={b.id} className={`arch-boundary ${b.id}`} aria-hidden="true">
                 <rect x={b.x} y={b.y} width={b.w} height={b.h} rx="12" />
                 <text x={b.x + 2} y={b.labelPos === "bottom" ? b.y + b.h + 16 : b.y - 8}>
                   {b.label}
@@ -234,8 +234,16 @@ export default function ArchitectureMap() {
               </g>
             ))}
 
-            {edges.map((e) => (
-              <EdgeView key={e.id} e={e} state={st(e.id)} pulse={!reduce && !!flow && step >= 0 && st(e.id) === "on"} pulseKey={`${flowId}-${step}`} />
+            {edges.map((e, i) => (
+              <EdgeView
+                key={e.id}
+                e={e}
+                i={i}
+                state={st(e.id)}
+                drift={!reduce && st(e.id) === "idle"}
+                pulse={!reduce && !!flow && step >= 0 && st(e.id) === "on"}
+                pulseKey={`${flowId}-${step}`}
+              />
             ))}
 
             {nodes
@@ -374,11 +382,17 @@ export default function ArchitectureMap() {
   );
 }
 
-function EdgeView({ e, state, pulse, pulseKey }: { e: ArchEdge; state: State; pulse: boolean; pulseKey: string }) {
+function EdgeView({ e, i, state, drift, pulse, pulseKey }: { e: ArchEdge; i: number; state: State; drift: boolean; pulse: boolean; pulseKey: string }) {
   const d = roundedPath(e.points);
   return (
     <g className={`arch-edge ${state}`} aria-hidden="true">
       <path d={d} markerEnd={state === "on" ? "url(#arch-arrow-on)" : "url(#arch-arrow)"} />
+      {/* At rest, a slow dot shows which way each connection flows (a negative start spreads them out). */}
+      {drift && (
+        <circle r="2.4" className="arch-drift">
+          <animateMotion dur="3.2s" begin={`-${(i % 9) * 0.37}s`} repeatCount="indefinite" path={d} />
+        </circle>
+      )}
       {e.label && e.labelAt && (
         <g className="arch-edge-label">
           <rect x={e.labelAt[0] - e.label.length * 3.3 - 6} y={e.labelAt[1] - 9} width={e.label.length * 6.6 + 12} height="18" rx="9" />

@@ -33,8 +33,9 @@ export default function ProjectVisual({ form, className = "", open }: { form: Fo
 
     const colors = { signal: hexToRgb("#46e3ff"), accent: hexToRgb("#9d8cff"), paper: hexToRgb("#e6eeff"), light: false };
     const readColors = () => {
-      const cs = getComputedStyle(document.documentElement);
-      colors.signal = hexToRgb(cs.getPropertyValue("--signal"));
+      // The card sets its own colour (--pc); elsewhere the theme's signal colour.
+      const cs = getComputedStyle(el);
+      colors.signal = hexToRgb(cs.getPropertyValue("--pc").trim() || cs.getPropertyValue("--signal"));
       colors.accent = hexToRgb(cs.getPropertyValue("--signal-2"), [157, 140, 255]);
       colors.paper = hexToRgb(cs.getPropertyValue("--paper"), [230, 238, 255]);
       colors.light = document.documentElement.dataset.theme === "light";

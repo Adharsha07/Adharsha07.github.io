@@ -24,8 +24,8 @@ export default function CardBurst({ active, originX = 78, originY = 70 }: { acti
     const box = { width: card.width, height: card.height };
     canvas.width = Math.round(box.width * dpr);
     canvas.height = Math.round(box.height * dpr);
-    const cs = getComputedStyle(document.documentElement);
-    const [r, g, b] = hexToRgb(cs.getPropertyValue("--signal"));
+    const cs = getComputedStyle(canvas);
+    const [r, g, b] = hexToRgb(cs.getPropertyValue("--pc").trim() || cs.getPropertyValue("--signal"));
     const [r2, g2, b2] = hexToRgb(cs.getPropertyValue("--signal-2"), [103, 92, 156]);
     const ox = originX * dpr;
     const oy = Math.min(originY, box.height / 2) * dpr;

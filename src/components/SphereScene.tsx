@@ -88,7 +88,7 @@ const nodeVert = /* glsl */ `
     vTint = aTint;
     vLayer = aLayer;
     gl_Position = projectionMatrix * mv;
-    gl_PointSize = (uSize * (0.5 + 0.7 * vFace) * (1.0 - 0.35 * aLayer) + vAct * 5.5) * uPR * (9.0 / -mv.z);
+    gl_PointSize = (uSize * (0.35 + 1.05 * vFace * vFace) * (1.0 - 0.3 * aLayer) + vAct * 5.5) * uPR * (9.0 / -mv.z);
   }`;
 const nodeFrag = /* glsl */ `
   uniform vec3 uSignal;
@@ -108,8 +108,8 @@ const nodeFrag = /* glsl */ `
     float glow = pow(smoothstep(0.5, 0.0, d), 2.0) * 0.55;
     vec3 base = mix(uSignal, uBlue, vLayer * 0.75);
     vec3 c = vTint > 1.5 ? uGold : (vTint > 0.5 ? uViolet : base);
-    c = mix(c, uPaper, 0.22 * vFace + 0.6 * vAct);
-    float a = (core + glow) * min(1.0, (0.14 + 0.86 * vFace) * uAlpha * (1.0 - 0.3 * vLayer) + vAct);
+    c = mix(c, uPaper, 0.36 * vFace * vFace + 0.6 * vAct);
+    float a = (core + glow) * min(1.0, (0.08 + 0.92 * pow(vFace, 1.6)) * uAlpha * (1.0 - 0.25 * vLayer) + vAct);
     gl_FragColor = vec4(c, a);
   }`;
 
@@ -147,7 +147,7 @@ const edgeFrag = /* glsl */ `
   varying float vLife;
   void main() {
     vec3 c = mix(mix(uSignal, uBlue, vLayer * 0.7), uPaper, vHot * 0.6);
-    float a = (0.02 + 0.22 * vFace * vFace) * uEdge * vLife * (1.0 - 0.35 * vLayer) + vHot * 0.85;
+    float a = (0.012 + 0.3 * vFace * vFace * vFace) * uEdge * vLife * (1.0 - 0.3 * vLayer) + vHot * 0.85;
     gl_FragColor = vec4(c, a);
   }`;
 
@@ -184,8 +184,8 @@ const dustFrag = /* glsl */ `
     gl_FragColor = vec4(c, smoothstep(0.5, 0.05, d) * vTw * 0.55 * uAlpha);
   }`;
 
-/** The glass shell: transparent at the centre, a fresnel rim with a slight colour split and iridescence, and a
- *  specular highlight that follows the pointer. */
+/** The glass shell: transparent at the centre, a soft fresnel rim (fading out at the very edge, so it reads as glass
+ *  rather than a drawn circle) with a slight colour split and iridescence, and a highlight that follows the pointer. */
 const shellVert = /* glsl */ `
   varying vec3 vN;
   varying vec3 vV;
@@ -214,8 +214,8 @@ const shellFrag = /* glsl */ `
     // A tight highlight, not a hot spot: polished crystal reflects a small, sharp light.
     float spec = pow(max(dot(vN, H), 0.0), 260.0) * 0.6;
     float spec2 = pow(max(dot(vN, normalize(vec3(-uLight * 0.6, 1.0) + vV)), 0.0), 420.0) * 0.3;
-    vec3 col = rim * fres * 1.25 + vec3(spec + spec2) + uGold * spec * 0.25;
-    float a = (fres.g * 0.6 + (spec + spec2) * 0.9) * uAlpha;
+    vec3 col = rim * (0.75 + 0.5 * fres) + vec3(spec + spec2) + uGold * spec * 0.25;
+    float a = (pow(1.0 - ndv, 2.0) * smoothstep(0.0, 0.42, ndv) * 0.7 + (spec + spec2) * 0.9) * uAlpha;
     gl_FragColor = vec4(col, a);
   }`;
 
@@ -226,12 +226,14 @@ const haloFrag = /* glsl */ `
   uniform vec3 uSignal;
   uniform float uIntro;
   uniform float uStrength;
+  uniform float uCore;
   varying vec2 vUv;
   void main() {
     float d = length(vUv - 0.5);
-    float inner = smoothstep(0.32, 0.0, d) * 0.12;
-    float outer = smoothstep(0.5, 0.29, d) * smoothstep(0.26, 0.33, d) * 0.12;
-    gl_FragColor = vec4(uSignal, (inner + outer) * uIntro * uStrength);
+    float nucleus = pow(smoothstep(0.17, 0.0, d), 2.2) * 0.6 * uCore;
+    float body = smoothstep(0.32, 0.0, d) * 0.14;
+    float aura = smoothstep(0.5, 0.3, d) * smoothstep(0.2, 0.37, d) * 0.1;
+    gl_FragColor = vec4(mix(uSignal, vec3(1.0), nucleus * 0.6), (nucleus + body + aura) * uIntro * uStrength);
   }`;
 const waveFrag = /* glsl */ `
   uniform vec3 uSignal;
@@ -399,10 +401,10 @@ function NeuralCore({ shared, quality }: { shared: React.RefObject<Shared>; qual
     const c = () => ({ value: new THREE.Color() });
     const placeU = () => ({ uIntro: { value: 0 }, uBurst: { value: 0 }, uBreath: { value: 1 }, uAttract: { value: new THREE.Vector3() }, uAttractK: { value: 0 }, uR2: { value: R * R } });
     return {
-      node: { ...placeU(), uPR: pr, uSize: { value: 3.2 }, uSignal: c(), uViolet: c(), uPaper: c(), uBlue: c(), uGold: c(), uAlpha: { value: 1 }, uWaveO: { value: new THREE.Vector3() }, uWaveR: { value: 0 }, uWaveA: { value: 0 } },
+      node: { ...placeU(), uPR: pr, uSize: { value: 3.5 }, uSignal: c(), uViolet: c(), uPaper: c(), uBlue: c(), uGold: c(), uAlpha: { value: 1 }, uWaveO: { value: new THREE.Vector3() }, uWaveR: { value: 0 }, uWaveA: { value: 0 } },
       edge: { ...placeU(), uTime: { value: 0 }, uSignal: c(), uPaper: c(), uBlue: c(), uEdge: { value: 0 } },
       dust: { ...placeU(), uPR: pr, uTime: { value: 0 }, uSignal: c(), uViolet: c(), uBlue: c(), uGold: c(), uAlpha: { value: 1 } },
-      halo: { uSignal: c(), uIntro: { value: 0 }, uStrength: { value: 1 } },
+      halo: { uSignal: c(), uIntro: { value: 0 }, uStrength: { value: 1 }, uCore: { value: 1 } },
       pulse: { ...placeU(), uPR: pr, uSignal: c(), uPaper: c() },
       wave: { uSignal: c(), uAlpha: { value: 0 } },
       shell: { uSignal: c(), uViolet: c(), uGold: c(), uLight: { value: new THREE.Vector2(0.4, 0.5) }, uAlpha: { value: 0 } },
@@ -470,6 +472,8 @@ function NeuralCore({ shared, quality }: { shared: React.RefObject<Shared>; qual
     setU("uBlue", s.light ? s.colors.signal : tmp.blue);
     setU("uGold", s.light ? s.colors.violet : tmp.gold);
     setU("uTime", t);
+    // A glowing core only reads as light on the dark theme; on silver it turns into a grey smudge.
+    setU("uCore", s.light ? 0.12 : 1);
 
     // Scroll burst (first half-screen), eased so an anchor jump still plays as a burst.
     const target = THREE.MathUtils.clamp((s.scroll - 0.05) / 0.5, 0, 1);

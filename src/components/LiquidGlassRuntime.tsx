@@ -5,7 +5,7 @@ import { attachLiquidGlass, refractionSupported } from "@/lib/liquidGlass";
 
 /**
  * Brings the page's glass to life, once for the whole document:
- * - refraction (lib/liquidGlass.ts) on every `[data-glass="refract"]` surface (nav, project cards) and every `.btn`,
+ * - refraction (lib/liquidGlass.ts) on every `[data-glass="refract"]` surface (nav) and every `.btn`,
  *   including ones added later, baked lazily near the viewport at idle time; Chromium with a fine pointer and a
  *   wide window only, elsewhere the CSS frosted fallback stays;
  * - light that follows the pointer: the glass under it gets a specular spot at the pointer (`--mx`, `--my`) and every

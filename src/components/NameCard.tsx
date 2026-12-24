@@ -76,6 +76,10 @@ export default function NameCard({ children }: { children: React.ReactNode }) {
       H = r.height;
       cv.width = Math.round(W * dpr);
       cv.height = Math.round(H * dpr);
+      // Offsets, not rects: the card and its text are still scaled or moving while they arrive.
+      const lead = el.querySelector<HTMLElement>(".name-card-body .t-lead");
+      const body = lead?.closest<HTMLElement>(".name-card-body");
+      if (lead && body) el.style.setProperty("--quiet", `${body.offsetTop + lead.offsetTop}px`);
     };
     size();
     if (W < 60 || H < 60) {
